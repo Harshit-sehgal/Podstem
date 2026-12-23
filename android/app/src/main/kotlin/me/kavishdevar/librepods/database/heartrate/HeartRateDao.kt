@@ -12,6 +12,9 @@ interface HeartRateDao {
     @Insert
     suspend fun insert(samples: List<HeartRateSampleEntity>)
 
+    @Query("DELETE FROM HeartRateSampleEntity WHERE timestamp < :time")
+    suspend fun deleteBefore(time: Long)
+
     /** [start] and [width] are in milliseconds, as timestamps are stored. */
     @Query("""
         SELECT (timestamp - :start) / :width AS slot, MIN(bpm) AS min, MAX(bpm) AS max, COUNT(*) AS count, SUM(bpm) AS sum

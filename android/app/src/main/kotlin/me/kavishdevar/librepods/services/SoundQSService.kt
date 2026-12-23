@@ -37,10 +37,6 @@ class SoundQSService : TileService() {
     }
 
     override fun onClick() {
-        val service = LibrePodsService.instance.value
-        val output = service?.devices?.value?.values?.firstNotNullOfOrNull { service.findAudioOutput(it) }
-        if (ListenService.active.value is Listening.Sound) ListenService.stop(this)
-        else if (output != null) ListenService.toggleSound(this, output)
-        else openApp()
+        if (LibrePodsService.instance.value?.toggleSound(this) != true) openApp()
     }
 }

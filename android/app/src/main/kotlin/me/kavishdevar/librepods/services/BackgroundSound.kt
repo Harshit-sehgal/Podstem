@@ -19,7 +19,7 @@ enum class BackgroundSound(@param:StringRes val label: Int) {
 }
 
 /** Endless sounds made on the fly, so there are no recordings to ship and no loop to hear. */
-class SoundGenerator(private val sound: BackgroundSound) {
+class SoundGenerator(private val sound: BackgroundSound, private val random: Random = Random) {
     private val ears = arrayOf(Ear(), Ear())
     private var time = 0L
 
@@ -39,7 +39,7 @@ class SoundGenerator(private val sound: BackgroundSound) {
         private var dropPhase = 0.0
         private var dropPitch = 0.0
 
-        private fun white() = Random.nextDouble(-1.0, 1.0)
+        private fun white() = random.nextDouble(-1.0, 1.0)
 
         // Paul Kellet's economy filter
         private fun pink(): Double {
@@ -57,9 +57,9 @@ class SoundGenerator(private val sound: BackgroundSound) {
 
         /** Now and then a short falling tone: a raindrop or a bubble. */
         private fun drops(perSecond: Double, pitch: ClosedFloatingPointRange<Double>, decay: Double): Double {
-            if (Random.nextDouble() < perSecond / LISTEN_SAMPLE_RATE) {
-                drop = Random.nextDouble(0.1, 0.5)
-                dropPitch = Random.nextDouble(pitch.start, pitch.endInclusive)
+            if (random.nextDouble() < perSecond / LISTEN_SAMPLE_RATE) {
+                drop = random.nextDouble(0.1, 0.5)
+                dropPitch = random.nextDouble(pitch.start, pitch.endInclusive)
                 dropPhase = 0.0
             }
             drop *= decay

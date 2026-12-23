@@ -1,5 +1,7 @@
 package me.kavishdevar.librepods.services
 
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.core.content.edit
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -190,6 +192,12 @@ class LibrePodsService: Service() {
     private val companionLink by lazy { CompanionLink(this) }
     private val alerts by lazy { AlertNotifier(this) }
     private val lastSeen by lazy { LastSeenStore(this) }
+
+    private val batteryLives by lazy { getSharedPreferences("battery_life", MODE_PRIVATE) }
+    private val _minutesLeft = MutableStateFlow<Map<MacAddress, Int>>(emptyMap())
+
+    /** For pairs being worn, once we know how fast they drain. */
+    val minutesLeft = _minutesLeft.asStateFlow()
 
     private val connectBackoff = ConnectBackoff(minGapMs = 30_000)
 
@@ -552,6 +560,7 @@ class LibrePodsService: Service() {
         bleManager.updateIrkMap(irkMap.toMap())
         bleManager.updateEncKeyMap(encKeyMap.toMap())
         lastSeen.forget(mac)
+        batteryLives.edit { remove(mac.value) }
         serviceCoroutineScope.launch { device.disconnect() }
         getSystemService(NotificationManager::class.java).cancel(mac.toNotificationId())
     }
@@ -611,6 +620,8 @@ class LibrePodsService: Service() {
                 scope.observeAppleEvents(device)
                 scope.observeStemConfig(device)
                 scope.observePosture(device)
+                scope.observeBatteryLife(device)
+                scope.observeShortcuts(device)
                 scope.observeConnectionState(device)
 
                 if (isLinked(bluetoothDevice)) connect(device, automatic = true)
@@ -762,6 +773,36 @@ class LibrePodsService: Service() {
             if (config == null) return@collectLatest
             device.setControlCommand(ControlCommandIdentifier.RAW_GESTURES_CONFIG, config)
         }
+    }
+
+    private fun CoroutineScope.observeBatteryLife(device: AppleDevice) = launch {
+        val key = device.macAddress.value
+        val life = BatteryLife(batteryLives.getFloat(key, 0f).takeIf { it > 0 })
+        combine(device.state, device.connectionState) { state, connection ->
+            val worn = if (connection != ConnectionState.CONNECTED) emptySet()
+            else state.componentState.filter { it.status == ComponentStatus.IN_EAR }.map { BatteryComponent.valueOf(it.component.name) }.toSet()
+            state.battery to worn
+        }.distinctUntilChanged().collect { (battery, worn) ->
+            val known = life.minutesPerPercent
+            val minutes = life.update(battery, worn, SystemClock.elapsedRealtime())
+            life.minutesPerPercent?.takeIf { it != known }?.let { batteryLives.edit { putFloat(key, it) } }
+            if (minutes == _minutesLeft.value[device.macAddress]) return@collect
+            _minutesLeft.update { if (minutes == null) it - device.macAddress else it + (device.macAddress to minutes) }
+            updateDeviceNotification(device)
+        }
+    }
+
+    private fun CoroutineScope.observeShortcuts(device: AppleDevice) = launch {
+        combine(device.state, device.metadata, device.connectionState) { _, _, connection ->
+            if (connection == ConnectionState.CONNECTED) listeningModes(device) else null
+        }.filterNotNull().distinctUntilChanged().collect { publishShortcuts(it) }
+    }
+
+    /** False when no AirPods could play it. */
+    fun toggleSound(context: Context): Boolean {
+        if (ListenService.active.value is Listening.Sound) ListenService.stop(context)
+        else ListenService.toggleSound(context, devices.value.values.firstNotNullOfOrNull { findAudioOutput(it) } ?: return false)
+        return true
     }
 
     private fun CoroutineScope.observePosture(device: AppleDevice) {
@@ -1227,6 +1268,7 @@ class LibrePodsService: Service() {
                             .setSmallIcon(R.drawable.ic_airpods)
                             .setContentTitle(device.metadata.value.name)
                             .setContentText(batteryText(device.state.value.battery))
+                            .setSubText(minutesLeft.value[device.macAddress]?.let(::timeLeftText))
                             .setOnlyAlertOnce(true)
                             .setContentIntent(pendingIntent)
                             .setCategory(Notification.CATEGORY_STATUS)

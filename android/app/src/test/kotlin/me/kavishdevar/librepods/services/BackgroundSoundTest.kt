@@ -5,10 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 class BackgroundSoundTest {
     private fun left(sound: BackgroundSound, seconds: Int = 10): List<Int> {
-        val generator = SoundGenerator(sound)
+        val generator = SoundGenerator(sound, Random(1))
         val chunk = ShortArray(LISTEN_SAMPLE_RATE / 5)
         return buildList {
             repeat(seconds * 10) {

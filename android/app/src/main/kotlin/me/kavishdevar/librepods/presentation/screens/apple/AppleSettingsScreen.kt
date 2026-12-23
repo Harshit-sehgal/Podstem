@@ -18,6 +18,8 @@
 
 package me.kavishdevar.librepods.presentation.screens.apple
 
+import androidx.compose.ui.platform.LocalContext
+import me.kavishdevar.librepods.services.timeLeftText
 import kotlinx.coroutines.flow.drop
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
@@ -275,6 +277,16 @@ fun AppleSettingsScreen(
                     primaryImageRes = spec.primaryImageRes,
                     caseImageRes = spec.caseImageRes
                 )
+            }
+            uiState.minutesLeft?.let { minutes ->
+                item(key = "time_left") {
+                    Text(
+                        text = LocalContext.current.timeLeftText(minutes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
             }
 
             item(key = "spacer_name") { Spacer(modifier = Modifier.height(16.dp)) }

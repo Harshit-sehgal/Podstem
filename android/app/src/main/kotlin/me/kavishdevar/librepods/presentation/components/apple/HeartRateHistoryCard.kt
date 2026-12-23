@@ -127,6 +127,7 @@ private fun RangePicker(range: HeartRateRange, setRange: (HeartRateRange) -> Uni
                         HeartRateRange.HOUR -> R.string.heart_rate_history_hour
                         HeartRateRange.DAY -> R.string.heart_rate_history_day
                         HeartRateRange.WEEK -> R.string.heart_rate_history_week
+                        HeartRateRange.MONTH -> R.string.heart_rate_history_month
                     }
                 ),
                 style = MaterialTheme.typography.labelLarge,
@@ -215,6 +216,9 @@ private fun Int.ceilDiv(other: Int) = -(-this).floorDiv(other)
 
 private fun slotLabel(context: Context, history: HeartRateHistory, slot: Int): String {
     val time = Date(history.start + slot * history.range.width)
-    return if (history.range == HeartRateRange.WEEK) SimpleDateFormat("EEE", Locale.getDefault()).format(time)
-    else DateFormat.getTimeFormat(context).format(time)
+    return when (history.range) {
+        HeartRateRange.WEEK -> SimpleDateFormat("EEE", Locale.getDefault()).format(time)
+        HeartRateRange.MONTH -> SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "dMMM"), Locale.getDefault()).format(time)
+        else -> DateFormat.getTimeFormat(context).format(time)
+    }
 }

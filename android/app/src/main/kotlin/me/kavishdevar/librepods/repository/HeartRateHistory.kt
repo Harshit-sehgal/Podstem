@@ -5,16 +5,21 @@ import java.time.Instant
 import java.time.ZoneId
 
 private const val MINUTE = 60_000L
+private const val DAY_LENGTH = 24 * 60 * MINUTE
+
+/** Samples before this are on no chart, whatever the time zone. */
+fun oldestKept(now: Long): Long = now - (HeartRateRange.MONTH.bars + 1) * DAY_LENGTH
 
 enum class HeartRateRange(val bars: Int, val width: Long) {
     HOUR(60, MINUTE),
     DAY(48, 30 * MINUTE),
-    WEEK(7, 24 * 60 * MINUTE);
+    WEEK(7, DAY_LENGTH),
+    MONTH(30, DAY_LENGTH);
 
     /** Where the first bar begins, so that the last one holds [now]. */
-    // ponytail: every day counts 24 hours, so in a week with a clock change some bars are an hour off
+    // ponytail: every day counts 24 hours, so in a chart with a clock change some bars are an hour off
     fun start(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
-        if (this == WEEK) Instant.ofEpochMilli(now).atZone(zone).toLocalDate().minusDays(bars - 1L)
+        if (width == DAY_LENGTH) Instant.ofEpochMilli(now).atZone(zone).toLocalDate().minusDays(bars - 1L)
             .atStartOfDay(zone).toInstant().toEpochMilli()
         else now / width * width - (bars - 1) * width
 }

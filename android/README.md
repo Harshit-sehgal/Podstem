@@ -17,12 +17,14 @@ Use AirPods on Android much like on an iPhone. BudBridge is a fork of
 ## Features
 
 - Lid-open card, connected popup, battery for each bud and the case, widgets, quick settings tiles
-  (listening mode, background sounds)
+  (listening mode, background sounds), the same as shortcuts on a long press of the app icon
+- Listening time left, learned from how fast your own pair drains; shown once it has used 5% while worn
 - Noise cancellation, transparency, adaptive and off; press and hold per bud
 - Ear detection with play and pause, automatic connection, disconnect when not worn
 - Conversation awareness, personalized volume, adaptive strength, one-bud noise cancellation
 - Head gestures for calls, head tracking view, posture alert
-- Heart rate with a history chart (hour, day, week), alerts and Health Connect (AirPods Pro 3)
+- Heart rate with a history chart (hour, day, week, month), alerts and Health Connect
+  (AirPods Pro 3). The app keeps the last month; Health Connect has its own copy
 - Equalizer, microphone side, call controls, charge limit, swipe and press timing, rename
 - Find: play a sound, follow the signal, last place seen, left-behind alert
 - Spoken notifications, low battery and fully charged alerts

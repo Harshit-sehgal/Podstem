@@ -29,6 +29,13 @@ class HeartRateHistoryTest {
         assertEquals(millis(23, 21, 48), at(HeartRateRange.HOUR))
         assertEquals(millis(22, 23, 0), at(HeartRateRange.DAY))
         assertEquals(millis(17, 0, 0), at(HeartRateRange.WEEK))
+        assertEquals(ZonedDateTime.of(2026, 11, 24, 0, 0, 0, 0, zone).toInstant().toEpochMilli(), at(HeartRateRange.MONTH))
+    }
+
+    @Test
+    fun `only samples no chart can show are dropped`() {
+        val present = now.toInstant().toEpochMilli()
+        HeartRateRange.entries.forEach { assert(it.start(present, zone) >= oldestKept(present)) { it.name } }
     }
 
     @Test

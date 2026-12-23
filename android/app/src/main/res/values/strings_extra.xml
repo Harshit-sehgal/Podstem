@@ -150,8 +150,12 @@
     <string name="heart_rate_history_hour">Hour</string>
     <string name="heart_rate_history_day">Day</string>
     <string name="heart_rate_history_week">Week</string>
+    <string name="heart_rate_history_month">Month</string>
     <string name="heart_rate_history_empty">Nothing measured in this time. Start a reading above; it appears here after a minute.</string>
     <string name="heart_rate_history_value">%1$d bpm</string>
     <string name="heart_rate_history_span">%1$d–%2$d bpm</string>
     <string name="heart_rate_history_average">Average %1$d bpm</string>
+    <string name="time_left_minutes">About %1$d min left</string>
+    <string name="time_left_hours">About %1$d h left</string>
+    <string name="time_left_hours_minutes">About %1$d h %2$d min left</string>
 </resources>

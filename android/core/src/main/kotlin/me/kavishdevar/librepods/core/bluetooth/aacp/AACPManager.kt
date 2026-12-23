@@ -239,7 +239,7 @@ class AACPManager(private val device: AppleDevice) {
 
     @OptIn(ExperimentalStdlibApi::class)
     fun processPacket(packet: ByteArray) {
-        if (!packet.toHexString().startsWith("04000400")) {
+        if (packet.size < 4 || packet[0] != 4.toByte() || packet[1] != 0.toByte() || packet[2] != 4.toByte() || packet[3] != 0.toByte()) {
             Log.w(
                 TAG, "Received packet does not start with expected header: ${
                     packet.joinToString(" ") {

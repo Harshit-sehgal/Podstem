@@ -18,6 +18,10 @@
 
 package me.kavishdevar.librepods.presentation.viewmodel
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import kotlin.time.Duration.Companion.milliseconds
@@ -65,6 +69,7 @@ data class AppleUiState(
     val appSettings: AppSettingsEntity = AppSettingsEntity(),
 
     val connected: Boolean = true,
+    val minutesLeft: Int? = null,
 
     val isPremium: Boolean = false,
     val vendorIdHook: Boolean = false,
@@ -115,12 +120,19 @@ class AppleViewModel(
         Pair(appState, appSettings)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val minutesLeft = LibrePodsService.instance
+        .flatMapLatest { it?.minutesLeft ?: flowOf(emptyMap()) }
+        .map { it[device.macAddress] }
+
     val uiState = combine(
         deviceDetails,
         appData,
-        billingManager.provider.isPremium
-    ) { details, (appState, appSettings), isPremium ->
+        billingManager.provider.isPremium,
+        minutesLeft
+    ) { details, (appState, appSettings), isPremium, minutesLeft ->
         details.copy(
+            minutesLeft = minutesLeft,
             isPremium = isPremium,
             vendorIdHook = XposedRemotePrefProvider.create().getBoolean(
                 "vendor_id_hook",
