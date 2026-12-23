@@ -10,6 +10,7 @@ Drive it by sending lines to localhost:7777, for example  echo "ear in in" | nc 
 """
 import asyncio
 import math
+import os
 import struct
 import sys
 
@@ -29,6 +30,7 @@ EAR = {"in": 0, "out": 1, "case": 2}
 PRESS = {"single": 5, "double": 6, "triple": 7, "long": 8}
 MOTION = 16
 CASE, RIGHT, LEFT = 0x08, 0x02, 0x04
+MIC_FILE = os.environ.get("MIC_FILE")
 MODELS = {"A3048": (0x24, 0x20), "A2084": (0x0E, 0x20), "A3063": (0x27, 0x20)}
 
 
@@ -40,6 +42,7 @@ def aes(key, block):
 class FakeAirPods:
     def __init__(self, model):
         self.model = model
+        self.microphone = None
         self.name = "Test AirPods Pro"
         self.channel = None
         self.connection = None
@@ -93,8 +96,27 @@ class FakeAirPods:
             self.send(0x31, b"\x02" + bytes([1, 0, 16, 0]) + IRK + bytes([4, 0, 16, 0]) + ENC_KEY)
         elif opcode == 0x17:
             self.on_sensor_request(payload[6:])
+        elif opcode == 0x58 and MIC_FILE:
+            if self.microphone:
+                self.microphone.cancel()
+            self.microphone = asyncio.ensure_future(self.stream_microphone()) if payload[4] == 0 else None
         elif opcode == 0x1A:
             self.name = payload[3 : 3 + payload[1] + (payload[2] << 8)].decode(errors="replace")
+
+    async def stream_microphone(self):
+        """Four 7.5 ms AAC-ELD access units in each packet. MIC_FILE holds them as u16 length + bytes."""
+        data, offset, timestamp = open(MIC_FILE, "rb").read(), 0, 0
+        due = asyncio.get_running_loop().time()
+        while self.channel and offset < len(data):
+            packet = bytes([4, 0, 4, 0, 0x58, 0, 1, 0]) + bytes(14)
+            for _ in range(4):
+                length = int.from_bytes(data[offset : offset + 2], "little")
+                packet += struct.pack("<IB", timestamp, length) + data[offset + 2 : offset + 2 + length]
+                offset += 2 + length
+                timestamp += 480
+            self.channel.write(packet)
+            due += 0.03
+            await asyncio.sleep(max(0, due - asyncio.get_running_loop().time()))
 
     def on_aacp(self, channel):
         print("AACP open", flush=True)

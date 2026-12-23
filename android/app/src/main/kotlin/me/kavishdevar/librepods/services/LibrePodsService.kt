@@ -134,6 +134,7 @@ class LibrePodsService: Service() {
     private val decoder = lazy { EldDecoder() }
     private val eldDecoder by decoder
 
+    private val heartRateBatch = HeartRateBatch()
     private val wavWriters = ConcurrentHashMap<Recording, WavWriter>()
 
     private val appleRepository by lazy {
@@ -407,6 +408,7 @@ class LibrePodsService: Service() {
 
     override fun onDestroy() {
         instance.value = null
+        saveToHealthConnect(heartRateBatch.take(), 1.seconds)
         unregisterBluetoothReceivers()
         bleManager.stop()
         if (telephonyRegistered) getSystemService(TelephonyManager::class.java)?.unregisterTelephonyCallback(telephonyCallback)
@@ -1004,7 +1006,10 @@ class LibrePodsService: Service() {
                 }
 
                 if (state.currentHeartRate?.timestamp != previousState.currentHeartRate?.timestamp) {
-                    if (state.currentHeartRate == null) getSystemService(NotificationManager::class.java).cancel(999)
+                    if (state.currentHeartRate == null) {
+                        getSystemService(NotificationManager::class.java).cancel(999)
+                        saveToHealthConnect(heartRateBatch.take(), previousState.heartRateInterval)
+                    }
                     state.currentHeartRate?.let { heartRateSample ->
                         Log.i(
                             TAG,
@@ -1538,42 +1543,34 @@ class LibrePodsService: Service() {
             }
         }
 
-        // Health Connect refuses anything outside 1..300
-        if (heartRateSample.bpm in 1..300) CoroutineScope(Dispatchers.IO).launch {
-            if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) >= 7) {
-                if (checkSelfPermission(HealthPermission.getWritePermission(HeartRateRecord::class)) != PackageManager.PERMISSION_GRANTED) return@launch
-                val healthConnectHeartRateSample = HeartRateRecord.Sample(
-                    time = heartRateSample.timestamp.toJavaInstant(),
-                    beatsPerMinute = heartRateSample.bpm.toLong()
-                )
+        saveToHealthConnect(heartRateBatch.add(heartRateSample), interval)
+    }
 
-                val zoneOffset =
-                    ZoneOffset.systemDefault().rules.getOffset(heartRateSample.timestamp.toJavaInstant())
+    private fun saveToHealthConnect(samples: List<HeartRateSample>, interval: Duration) {
+        if (samples.isEmpty()) return
+        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) < 7) return
+        if (checkSelfPermission(HealthPermission.getWritePermission(HeartRateRecord::class)) != PackageManager.PERMISSION_GRANTED) return
+        val client = healthConnectClient ?: return
 
-                val heartRateRecord = HeartRateRecord(
-                    startTime = (heartRateSample.timestamp - interval).toJavaInstant(),
-                    endTime = heartRateSample.timestamp.toJavaInstant(),
-                    startZoneOffset = zoneOffset,
-                    endZoneOffset = zoneOffset,
-                    samples = listOf(healthConnectHeartRateSample),
-                    metadata = androidx.health.connect.client.records.metadata.Metadata.autoRecorded(
-                        device = androidx.health.connect.client.records.metadata.Device(type = androidx.health.connect.client.records.metadata.Device.TYPE_HEARABLE)
-                    )
-                )
+        val start = (samples.first().timestamp - interval).toJavaInstant()
+        val end = samples.last().timestamp.toJavaInstant()
+        val record = HeartRateRecord(
+            startTime = start,
+            endTime = end,
+            startZoneOffset = ZoneOffset.systemDefault().rules.getOffset(start),
+            endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(end),
+            samples = samples.map { HeartRateRecord.Sample(time = it.timestamp.toJavaInstant(), beatsPerMinute = it.bpm.toLong()) },
+            metadata = androidx.health.connect.client.records.metadata.Metadata.autoRecorded(
+                device = androidx.health.connect.client.records.metadata.Device(type = androidx.health.connect.client.records.metadata.Device.TYPE_HEARABLE)
+            )
+        )
 
-                if (healthConnectClient != null) {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            healthConnectClient!!.insertRecords(listOf(heartRateRecord))
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error inserting heart rate record", e)
-                        }
-                    }
-                } else {
-                    Log.w(TAG, "Health Connect client not available")
-                }
-            } else {
-                Log.d(TAG, "U SDK Extension <7")
+        // not the service's scope: the last batch is written while the service stops
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                client.insertRecords(listOf(record))
+            } catch (e: Exception) {
+                Log.e(TAG, "Error inserting heart rate record", e)
             }
         }
     }
