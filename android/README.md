@@ -26,9 +26,16 @@ Use AirPods on Android much like on an iPhone. BudBridge is a fork of
 - Find: play a sound, follow the signal, last place seen, left-behind alert
 - Spoken notifications, low battery and fully charged alerts
 - Camera remote from the stem, voice recorder
+- Live Listen (the phone's microphone in your AirPods) and background sounds
+- Shortcuts to what Android has itself: live translation, sound detection, mono audio, spatial sound,
+  playing to a second pair
+- Charging case sounds, on pairs whose case has a speaker
 - Root only: hearing aid, transparency tuning, loud sound reduction, switching with Apple devices
 
-Not possible in any Android app: the Find My network, firmware updates, Audio Sharing, Apple's
+Nothing is paid: the `foss` build below has every feature unlocked. Only upstream's Google Play
+build sells some of them.
+
+Not possible in any Android app: the Find My network, firmware updates, Apple's Audio Sharing, Apple's
 Personalized Spatial Audio, the ear tip fit test and the hearing test.
 
 ## Install

@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -142,6 +143,9 @@ fun StyledButton(
         DesignSystem.Apple -> {
             val defaultButtonColor = MaterialTheme.colorScheme.surfaceContainerHigh
             val isInteractive = enabled && isInteractive
+            // the tap handler outlives recompositions, so it must not keep the first values
+            val currentOnClick by rememberUpdatedState(onClick)
+            val currentEnabled by rememberUpdatedState(enabled)
             val scope = rememberCoroutineScope()
             val haptics = LocalHapticFeedback.current
             val progressAnimation = remember { Animatable(0f) }
@@ -396,9 +400,9 @@ half4 main(float2 coord) {
                                         isPressed = false
                                     },
                                     onTap = {
-                                        if (enabled) {
+                                        if (currentEnabled) {
                                             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                            onClick()
+                                            currentOnClick()
                                         }
                                     }
                                 )

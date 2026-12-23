@@ -1,0 +1,50 @@
+package me.kavishdevar.librepods.services
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+class BackgroundSoundTest {
+    private fun left(sound: BackgroundSound, seconds: Int = 10): List<Int> {
+        val generator = SoundGenerator(sound)
+        val chunk = ShortArray(LISTEN_SAMPLE_RATE / 5)
+        return buildList {
+            repeat(seconds * 10) {
+                generator.fill(chunk)
+                for (i in chunk.indices step 2) add(chunk[i].toInt())
+            }
+        }
+    }
+
+    private fun crossings(samples: List<Int>) = samples.zipWithNext().count { (a, b) -> (a < 0) != (b < 0) }
+
+    @Test
+    fun `every sound is audible, never clips and has no offset`() {
+        BackgroundSound.entries.forEach { sound ->
+            val samples = left(sound)
+            val rms = sqrt(samples.sumOf { it.toDouble() * it } / samples.size)
+            assertTrue("$sound rms $rms", rms in 800.0..8000.0)
+            assertTrue("$sound clips", samples.none { abs(it) >= Short.MAX_VALUE.toInt() })
+            assertTrue("$sound offset", abs(samples.average()) < 300)
+        }
+    }
+
+    @Test
+    fun `dark, balanced and bright go from low to high`() {
+        val (dark, balanced, bright) = listOf(BackgroundSound.DARK, BackgroundSound.BALANCED, BackgroundSound.BRIGHT)
+            .map { crossings(left(it)) }
+        assertTrue("$dark $balanced $bright", dark * 2 < balanced && balanced * 2 < bright)
+    }
+
+    @Test
+    fun `boost makes speech louder without wrapping around`() {
+        val samples = shortArrayOf(100, -100, 30_000, -30_000)
+        val out = ShortArray(8)
+        boost(samples, samples.size, 4f, out)
+        assertEquals(out[0], out[1]) // both ears get the same
+        assertTrue(out[0] in 350..400 && out[2] in -400..-350)
+        assertTrue(out[4] > 30_000 && out[6] < -30_000)
+    }
+}

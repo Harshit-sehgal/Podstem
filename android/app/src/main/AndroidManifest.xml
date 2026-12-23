@@ -10,10 +10,18 @@
         android:name="android.software.companion_device_setup"
         android:required="false" />
 
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"
         tools:ignore="ForegroundServicesPolicy" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Live Listen and background sounds, only while they play -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -126,6 +134,10 @@
             android:foregroundServiceType="connectedDevice"
             android:permission="android.permission.BLUETOOTH_CONNECT" />
         <service
+            android:name=".services.ListenService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
+        <service
             android:name=".services.AirPodsQSService"
             android:exported="true"
             android:icon="@drawable/ic_airpods"
@@ -198,6 +210,8 @@
 
     </application>
     <queries>
+        <package android:name="com.google.android.apps.translate" />
+        <package android:name="com.google.audio.hearing.visualization.accessibility.scribe" />
         <package android:name="com.google.android.apps.healthdata" />
         <!-- media key bridge receiver registered by the Xposed hook (see KotlinModule) -->
         <package android:name="com.google.android.bluetooth" />

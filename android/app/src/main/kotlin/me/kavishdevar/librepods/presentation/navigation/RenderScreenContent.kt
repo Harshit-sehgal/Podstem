@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.presentation.navigation
 import me.kavishdevar.librepods.presentation.screens.apple.ConversationAwarenessRoute
 import me.kavishdevar.librepods.presentation.screens.apple.CameraRemoteRoute
 import me.kavishdevar.librepods.presentation.screens.apple.AlertsAndAnnouncementsRoute
+import me.kavishdevar.librepods.presentation.screens.apple.ListenRoute
 import me.kavishdevar.librepods.presentation.screens.apple.FindRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -164,6 +165,7 @@ fun RenderScreenContent(
                 navigateToOverlaySettings = { navigate(Screen.OverlaySettings(screen.macAddress)) },
                 navigateToProxConnectSettings = { navigate(Screen.ProxConnectSettings(screen.macAddress)) },
                 navigateToFind = { navigate(Screen.Find(screen.macAddress)) },
+                navigateToListen = { navigate(Screen.Listen(screen.macAddress)) },
                 navigateToAlerts = { navigate(Screen.AlertsAndAnnouncements(screen.macAddress)) },
                 navigateToCameraRemote = { navigate(Screen.CameraRemote(screen.macAddress)) },
                 navigateToConversationAwareness = { navigate(Screen.ConversationAwareness(screen.macAddress)) }
@@ -610,6 +612,17 @@ fun RenderScreenContent(
         is Screen.AlertsAndAnnouncements -> {
             val device = devices[screen.macAddress] as? AppleDevice ?: return
             AlertsAndAnnouncementsRoute(
+                viewModel = viewModel(
+                    key = "${screen.macAddress.value}:${device.connectionNumber}",
+                    factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)
+                ),
+                navigateBack = navigateBack
+            )
+        }
+
+        is Screen.Listen -> {
+            val device = devices[screen.macAddress] as? AppleDevice ?: return
+            ListenRoute(
                 viewModel = viewModel(
                     key = "${screen.macAddress.value}:${device.connectionNumber}",
                     factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)

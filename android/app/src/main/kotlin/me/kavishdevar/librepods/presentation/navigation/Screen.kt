@@ -170,6 +170,11 @@ sealed interface Screen: NavKey {
     ): DeviceScreen
 
     @Serializable
+    data class Listen(
+        override val macAddress: MacAddress
+    ): DeviceScreen
+
+    @Serializable
     data class CameraRemote(
         override val macAddress: MacAddress
     ): DeviceScreen

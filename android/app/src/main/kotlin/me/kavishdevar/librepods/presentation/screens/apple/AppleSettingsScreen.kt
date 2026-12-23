@@ -116,6 +116,7 @@ fun AppleSettingsRoute(
     navigateToOverlaySettings: () -> Unit,
     navigateToProxConnectSettings: () -> Unit,
     navigateToFind: () -> Unit,
+    navigateToListen: () -> Unit,
     navigateToAlerts: () -> Unit,
     navigateToCameraRemote: () -> Unit,
     navigateToConversationAwareness: () -> Unit
@@ -159,6 +160,7 @@ fun AppleSettingsRoute(
         navigateToOverlaySettings = navigateToOverlaySettings,
         navigateToProxConnectSettings = navigateToProxConnectSettings,
         navigateToFind = navigateToFind,
+        navigateToListen = navigateToListen,
         navigateToAlerts = navigateToAlerts,
         navigateToCameraRemote = navigateToCameraRemote,
         navigateToConversationAwareness = navigateToConversationAwareness
@@ -204,6 +206,7 @@ fun AppleSettingsScreen(
     navigateToOverlaySettings: () -> Unit,
     navigateToProxConnectSettings: () -> Unit,
     navigateToFind: () -> Unit,
+    navigateToListen: () -> Unit,
     navigateToAlerts: () -> Unit,
     navigateToCameraRemote: () -> Unit,
     navigateToConversationAwareness: () -> Unit
@@ -630,6 +633,16 @@ fun AppleSettingsScreen(
                 }
             }
 
+            item(key = "spacer_listen") { Spacer(modifier = Modifier.height(16.dp)) }
+            item(key = "listen") {
+                StyledListItem(
+                    contentText = stringResource(R.string.listen),
+                    supportingText = stringResource(R.string.listen_description),
+                    onClick = navigateToListen,
+                    orientation = StyledListItemOrientation.Vertical
+                )
+            }
+
             item(key = "spacer_alerts") { Spacer(modifier = Modifier.height(16.dp)) }
             item(key = "alerts") {
                 StyledListItem(
@@ -742,6 +755,7 @@ fun AppleSettingsScreenPreviewApple() {
             navigateToOverlaySettings = {},
             navigateToProxConnectSettings = {},
             navigateToFind = {},
+            navigateToListen = {},
             navigateToAlerts = {},
             navigateToCameraRemote = {},
             navigateToConversationAwareness = {}
@@ -788,6 +802,7 @@ fun AppleSettingsScreenPreviewMaterial() {
             navigateToOverlaySettings = {},
             navigateToProxConnectSettings = {},
             navigateToFind = {},
+            navigateToListen = {},
             navigateToAlerts = {},
             navigateToCameraRemote = {},
             navigateToConversationAwareness = {}

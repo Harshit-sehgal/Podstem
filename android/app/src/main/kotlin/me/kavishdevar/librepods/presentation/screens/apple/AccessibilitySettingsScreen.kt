@@ -298,6 +298,18 @@ fun AccessibilitySettingsScreen(
                 enabled = uiState.isPremium
             )
 
+            // only pairs whose case has a speaker report this
+            state.controlStates[ControlCommandIdentifier.IN_CASE_TONE_CONFIG]?.let { caseSounds ->
+                StyledToggle(
+                    label = stringResource(R.string.case_sounds),
+                    description = stringResource(R.string.case_sounds_description),
+                    checked = caseSounds.getOrNull(0) == 0x01.toByte(),
+                    onCheckedChange = {
+                        viewModel.setControlCommand(ControlCommandIdentifier.IN_CASE_TONE_CONFIG, it)
+                    }
+                )
+            }
+
             if (AirPodsSpecs.getSpec(metadata.model).baseCapabilities.contains(BaseCapability.SWIPE_FOR_VOLUME)) {
                 val volumeSwipeEnabled =
                     state.controlStates[ControlCommandIdentifier.VOLUME_SWIPE_MODE]?.getOrNull(

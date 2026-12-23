@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -733,6 +734,12 @@ private fun StyledListItemContent(
             val surfaceColor = colors.containerColor
             val pressedColor = MaterialTheme.colorScheme.surfaceContainerLow
 
+            // the tap handler outlives recompositions, so it must not keep the first values
+            val currentOnClick by rememberUpdatedState(onClick)
+            val currentEnabled by rememberUpdatedState(enabled)
+            val currentSurfaceColor by rememberUpdatedState(surfaceColor)
+            val currentPressedColor by rememberUpdatedState(pressedColor)
+
             var backgroundColor by remember(surfaceColor) { mutableStateOf(surfaceColor) }
             val animatedBackgroundColor by animateColorAsState(targetValue = backgroundColor, animationSpec = tween(durationMillis = 500))
 
@@ -810,24 +817,24 @@ private fun StyledListItemContent(
                             }
                         }
                     )
-                    .pointerInput(Unit) {
+                    .pointerInput(onClick != null) {
                         if (onClick != null) {
                             detectTapGestures(
                                 onPress = {
-                                    if (enabled) {
-                                        backgroundColor = pressedColor
+                                    if (currentEnabled) {
+                                        backgroundColor = currentPressedColor
                                         tryAwaitRelease()
-                                        backgroundColor = surfaceColor
+                                        backgroundColor = currentSurfaceColor
                                     }
                                 },
                                 onTap = {
-                                    if (enabled) {
+                                    if (currentEnabled) {
                                         scope.launch {
                                             haptics.performHapticFeedback(
                                                 HapticFeedbackType.ContextClick
                                             )
                                         }
-                                        onClick.invoke()
+                                        currentOnClick?.invoke()
                                     }
                                 }
                             )

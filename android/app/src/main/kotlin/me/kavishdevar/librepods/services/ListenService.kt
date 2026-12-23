@@ -1,0 +1,214 @@
+package me.kavishdevar.librepods.services
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import me.kavishdevar.librepods.R
+import kotlin.concurrent.thread
+
+private const val TAG = "ListenService"
+private const val EXTRA_SOUND = "sound"
+private const val EXTRA_OUTPUT = "output"
+private const val ACTION_STOP = "app.budbridge.STOP_LISTENING"
+private const val CHANNEL = "listen"
+private const val NOTIFICATION = 4711
+
+sealed interface Listening {
+    data object Room : Listening
+    data class Sound(val sound: BackgroundSound) : Listening
+}
+
+/**
+ * Plays the phone's microphone (Live Listen) or a background sound on the AirPods, also with the
+ * screen off. It never plays on the phone itself: the microphone would hear it and howl.
+ */
+class ListenService : Service() {
+    companion object {
+        private val _active = MutableStateFlow<Listening?>(null)
+        val active: StateFlow<Listening?> = _active.asStateFlow()
+
+        /** How much louder Live Listen makes the room. */
+        val gain = MutableStateFlow(3f)
+        val soundVolume = MutableStateFlow(0.5f)
+
+        fun start(context: Context, what: Listening, output: AudioDeviceInfo) {
+            context.startForegroundService(
+                Intent(context, ListenService::class.java)
+                    .putExtra(EXTRA_SOUND, (what as? Listening.Sound)?.sound?.name)
+                    .putExtra(EXTRA_OUTPUT, output.id)
+            )
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, ListenService::class.java))
+        }
+    }
+
+    @Volatile
+    private var playing: Thread? = null
+
+    private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = stopSelf()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val what = intent?.getStringExtra(EXTRA_SOUND)?.let { Listening.Sound(BackgroundSound.valueOf(it)) } ?: Listening.Room
+        val output = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { it.id == intent?.getIntExtra(EXTRA_OUTPUT, -1) }
+        try {
+            startForeground(
+                NOTIFICATION,
+                notification(what),
+                if (what == Listening.Room) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } catch (e: Exception) { // the permission was taken away, or the app is no longer on screen
+            Log.e(TAG, "can't start listening", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (output == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        stopPlaying()
+        _active.value = what
+        playing = thread(start = false, name = "listen", priority = Thread.MAX_PRIORITY) {
+            try {
+                play(what, output)
+            } catch (e: Exception) {
+                Log.e(TAG, "listening failed", e)
+            }
+            // ended by itself, not by a stop or by the next sound
+            if (playing == Thread.currentThread()) stopSelf()
+        }.also {
+            playing = it // the loop checks this, so set it before the thread runs
+            it.start()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        stopPlaying()
+        unregisterReceiver(noisy)
+        _active.value = null
+        super.onDestroy()
+    }
+
+    private fun stopPlaying() {
+        val old = playing ?: return
+        playing = null
+        old.join(1000)
+    }
+
+    private fun play(what: Listening, output: AudioDeviceInfo) {
+        val chunk = ShortArray(LISTEN_SAMPLE_RATE / 100 * 2) // 10 ms of stereo
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(if (what == Listening.Room) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(LISTEN_SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
+            )
+            .setPerformanceMode(if (what == Listening.Room) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY else AudioTrack.PERFORMANCE_MODE_POWER_SAVING)
+            .build()
+        try {
+            track.preferredDevice = output
+            track.play()
+            when (what) {
+                Listening.Room -> playRoom(track, output, chunk)
+                is Listening.Sound -> {
+                    val generator = SoundGenerator(what.sound)
+                    while (keepsPlaying(track, output)) {
+                        track.setVolume(soundVolume.value)
+                        generator.fill(chunk)
+                        if (track.write(chunk, 0, chunk.size) < 0) break
+                    }
+                }
+            }
+        } finally {
+            track.release()
+        }
+    }
+
+    @SuppressLint("MissingPermission") // startForeground has already refused without it
+    private fun playRoom(track: AudioTrack, output: AudioDeviceInfo, out: ShortArray) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val mono = ShortArray(out.size / 2)
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(LISTEN_SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
+        val recorder = AudioRecord.Builder()
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION) // no noise gate, it would swallow quiet voices
+            .setAudioFormat(format)
+            .build()
+        try {
+            recorder.preferredDevice = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            recorder.startRecording()
+            while (keepsPlaying(track, output)) {
+                val count = recorder.read(mono, 0, mono.size)
+                if (count < 0) break
+                boost(mono, count, gain.value, out)
+                if (track.write(out, 0, count * 2) < 0) break
+            }
+        } finally {
+            recorder.release()
+        }
+    }
+
+    private fun keepsPlaying(track: AudioTrack, output: AudioDeviceInfo): Boolean =
+        playing == Thread.currentThread() && track.routedDevice.let { it == null || it.id == output.id }
+
+    private fun notification(what: Listening) = NotificationCompat.Builder(this, CHANNEL).also {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.listen), NotificationManager.IMPORTANCE_LOW)
+        )
+    }
+        .setSmallIcon(R.drawable.ic_airpods)
+        .setContentTitle(getString(if (what is Listening.Sound) R.string.background_sounds else R.string.live_listen))
+        .setContentText(getString(if (what is Listening.Sound) what.sound.label else R.string.live_listen_running))
+        .setOngoing(true)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        .addAction(
+            0, getString(R.string.stop),
+            PendingIntent.getService(
+                this, 0, Intent(this, ListenService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
+            )
+        )
+        .build()
+}

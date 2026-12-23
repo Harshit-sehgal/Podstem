@@ -30,6 +30,7 @@ EAR = {"in": 0, "out": 1, "case": 2}
 PRESS = {"single": 5, "double": 6, "triple": 7, "long": 8}
 MOTION = 16
 CASE, RIGHT, LEFT = 0x08, 0x02, 0x04
+AUDIO_FILE = os.environ.get("AUDIO_FILE")  # gets the SBC frames the phone plays
 MIC_FILE = os.environ.get("MIC_FILE")
 MODELS = {"A3048": (0x24, 0x20), "A2084": (0x0E, 0x20), "A3063": (0x27, 0x20)}
 
@@ -50,7 +51,7 @@ class FakeAirPods:
         self.ear = ["out", "out"]
         self.lid_open = False
         # listening mode NC, cycle set NC+transparency+adaptive, off not allowed, conversation awareness off
-        self.controls = {0x0D: b"\x02", 0x1A: b"\x0e", 0x34: b"\x02", 0x28: b"\x02", 0x2E: b"\x32", 0x1B: b"\x02"}
+        self.controls = {0x0D: b"\x02", 0x1A: b"\x0e", 0x34: b"\x02", 0x28: b"\x02", 0x2E: b"\x32", 0x1B: b"\x02", 0x31: b"\x01"}
         self.sensors = {}
         self.bpm = 72
         self.pitch = 0.0
@@ -260,7 +261,14 @@ class FakeAirPods:
         sink = protocol.add_sink(speaker.sbc_codec_capabilities())
         self.rtp = 0
         sink.on("start", lambda: print("audio started", flush=True))
+        if AUDIO_FILE:
+            sink.on("rtp_packet", self.save_audio)
         sink.on("suspend", lambda: print("audio suspended", flush=True))
+
+    @staticmethod
+    def save_audio(packet):
+        with open(AUDIO_FILE, "ab") as f:
+            f.write(packet.payload[1:])
 
     async def run(self, transport):
         if transport.startswith("android-netsim"):  # a fixed address, so the pairing survives a restart
