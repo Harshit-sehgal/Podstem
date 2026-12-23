@@ -18,6 +18,7 @@ enum class StemEffect {
     PREVIOUS_TRACK,
     NEXT_TRACK,
     ASSISTANT,
+    BACKGROUND_SOUND,
     CYCLE_LISTENING_MODE,
     SHUTTER,
 }
@@ -58,6 +59,7 @@ fun stemEffect(press: StemPressType, bud: StemPressBud, settings: AppleSettings,
         StemAction.PREVIOUS_TRACK -> StemEffect.PREVIOUS_TRACK
         StemAction.NEXT_TRACK -> StemEffect.NEXT_TRACK
         StemAction.DIGITAL_ASSISTANT -> StemEffect.ASSISTANT
+        StemAction.BACKGROUND_SOUND -> StemEffect.BACKGROUND_SOUND
         StemAction.CYCLE_listening_mode_MODES -> StemEffect.CYCLE_LISTENING_MODE
     }
 }

@@ -89,6 +89,12 @@ class SoundGenerator(private val sound: BackgroundSound) {
     }
 }
 
+private const val SLEEP_FADE_MS = 30_000f
+
+/** How loud to play with this long left on the sleep timer: null is no timer, 0 is time to stop. */
+fun sleepFade(remainingMs: Long?): Float =
+    if (remainingMs == null) 1f else (remainingMs / SLEEP_FADE_MS).coerceIn(0f, 1f).let { it * it }
+
 private fun limit(value: Double): Short = (tanh(value) * (Short.MAX_VALUE - 1)).toInt().toShort()
 
 /** Copies mono [samples] to both ears, louder; loud peaks bend instead of clipping. */

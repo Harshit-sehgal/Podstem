@@ -26,6 +26,7 @@ import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
 import me.kavishdevar.librepods.repository.WidgetConfigRepository
 import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
+import me.kavishdevar.librepods.services.ListenService
 import me.kavishdevar.librepods.utils.XposedServiceHolder
 import me.kavishdevar.librepods.utils.XposedState
 
@@ -89,6 +90,8 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
                 proximityCardWindow.updateSettings(it)
             }
         }
+
+        scope.launch { ListenService.remember(this@LibrePodsApplication) }
 
         BillingManager.provider = BillingProviderFactory.create(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)

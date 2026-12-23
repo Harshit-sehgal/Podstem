@@ -41,6 +41,13 @@ class AutomationTest {
     }
 
     @Test
+    fun `background sounds on one side need raw holds`() {
+        val soundsRight = AppleSettings(rightLongPressAction = StemAction.BACKGROUND_SOUND)
+        assertEquals(0x08, rawGesturesConfig(soundsRight, cameraOpen = false))
+        assertEquals(StemEffect.BACKGROUND_SOUND, stemEffect(StemPressType.LONG_PRESS, StemPressBud.RIGHT, soundsRight, cameraOpen = false))
+    }
+
+    @Test
     fun `the camera wins while it is open`() {
         assertEquals(StemEffect.SHUTTER, stemEffect(StemPressType.SINGLE_PRESS, StemPressBud.LEFT, cameraSingle, cameraOpen = true))
         // the camera closed between the press and its delivery: behave like a normal press

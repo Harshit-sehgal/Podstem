@@ -344,6 +344,17 @@ class AppleDevice(
         if (sent) _state.update { it.copy(headTrackingState = BuddyState.WAITING) }
     }
 
+    /**
+     * The model and the firmware decide which sensor service to ask for. What was requested before
+     * they were known, or right after an update, may have gone to one that never answers.
+     */
+    internal fun retrySensors() {
+        if (state.value.hrmState == BuddyState.WAITING) startHr()
+        if (state.value.headTrackingState == BuddyState.WAITING) {
+            startHeadTracking(if (postureMonitoring) POSTURE_INTERVAL else _settings.value.headTrackingInterval)
+        }
+    }
+
     fun stopHeadTracking() {
         gestureDetector.stopDetection()
         if (postureMonitoring) {

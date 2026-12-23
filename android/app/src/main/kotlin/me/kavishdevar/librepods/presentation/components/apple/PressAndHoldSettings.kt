@@ -26,8 +26,11 @@ import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.styledListItem
 
 // anything else a stem can do is never offered for press and hold
-private fun pressAndHoldLabel(action: StemAction) =
-    if (action == StemAction.DIGITAL_ASSISTANT) R.string.digital_assistant else R.string.listening_mode
+private fun pressAndHoldLabel(action: StemAction) = when (action) {
+    StemAction.DIGITAL_ASSISTANT -> R.string.digital_assistant
+    StemAction.BACKGROUND_SOUND -> R.string.background_sounds
+    else -> R.string.listening_mode
+}
 
 @Composable
 fun PressAndHoldSettings(

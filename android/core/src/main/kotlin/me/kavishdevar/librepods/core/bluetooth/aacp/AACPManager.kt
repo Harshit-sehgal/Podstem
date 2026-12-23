@@ -325,11 +325,9 @@ class AACPManager(private val device: AppleDevice) {
                 Log.i(TAG, "Received control command: ${controlCommand.identifier}, value: ${controlCommand.value.toHexString()}")
 
                 device.updateState {
-                    it.copy(
-                        controlStates = it.controlStates.toMutableMap().apply {
-                            put(controlCommand.identifier, controlCommand.value)
-                        }
-                    )
+                    // a new map counts as a change, and every change is saved
+                    if (it.controlStates[controlCommand.identifier].contentEquals(controlCommand.value)) it
+                    else it.copy(controlStates = it.controlStates + (controlCommand.identifier to controlCommand.value))
                 }
 
                 if (controlCommand.identifier == ControlCommandIdentifier.OWNS_CONNECTION) {
@@ -579,7 +577,10 @@ class AACPManager(private val device: AppleDevice) {
                     )
                 }
                 // the packet doesn't carry the color, that comes from the BLE advert
+                val before = device.metadata.value
                 device.updateMetadata { informationPacket.metadata.copy(color = it.color) }
+                val now = device.metadata.value
+                if (before.firmwareMajor != now.firmwareMajor || before.model != now.model) device.retrySensors()
             }
 
             MessageOpcode.CUSTOM_EQ -> {

@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaRouter2
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,8 @@ import me.kavishdevar.librepods.presentation.viewmodel.AppleViewModel
 import me.kavishdevar.librepods.services.BackgroundSound
 import me.kavishdevar.librepods.services.ListenService
 import me.kavishdevar.librepods.services.Listening
+import me.kavishdevar.librepods.services.SleepTimer
+import java.util.Date
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -45,6 +49,7 @@ fun ListenRoute(viewModel: AppleViewModel, navigateBack: (() -> Unit)?) {
     val active by ListenService.active.collectAsState()
     val gain by ListenService.gain.collectAsState()
     val soundVolume by ListenService.soundVolume.collectAsState()
+    val sleepTimer by ListenService.sleepTimer.collectAsState()
 
     fun start(what: Listening) {
         val output = viewModel.audioOutput() ?: return toast(context, R.string.listen_needs_audio)
@@ -108,6 +113,22 @@ fun ListenRoute(viewModel: AppleViewModel, navigateBack: (() -> Unit)?) {
                     valueRange = 0f..1f,
                     independent = true
                 )
+                StyledList(
+                    title = stringResource(R.string.sleep_timer),
+                    description = sleepTimer?.let {
+                        val end = System.currentTimeMillis() + it.endsAt - SystemClock.elapsedRealtime()
+                        stringResource(R.string.sleep_timer_ends, DateFormat.getTimeFormat(context).format(Date(end)))
+                    }
+                ) {
+                    listOf(null, 15, 30, 60, 120).forEach { minutes ->
+                        styledListItem(
+                            contentText = if (minutes == null) context.getString(R.string.off)
+                            else context.resources.getQuantityString(R.plurals.sleep_timer_minutes, minutes, minutes),
+                            selected = minutes == sleepTimer?.minutes,
+                            onClick = { ListenService.sleepTimer.value = minutes?.let { SleepTimer(it) } }
+                        )
+                    }
+                }
             }
 
             StyledList(

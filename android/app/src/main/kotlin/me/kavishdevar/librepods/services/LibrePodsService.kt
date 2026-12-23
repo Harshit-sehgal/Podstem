@@ -135,6 +135,7 @@ class LibrePodsService: Service() {
     private val eldDecoder by decoder
 
     private val heartRateBatch = HeartRateBatch()
+    private var heartRateAlertShown = false
     private val wavWriters = ConcurrentHashMap<Recording, WavWriter>()
 
     private val appleRepository by lazy {
@@ -408,7 +409,7 @@ class LibrePodsService: Service() {
 
     override fun onDestroy() {
         instance.value = null
-        saveToHealthConnect(heartRateBatch.take(), 1.seconds)
+        saveHeartRate(heartRateBatch.take(), 1.seconds)
         unregisterBluetoothReceivers()
         bleManager.stop()
         if (telephonyRegistered) getSystemService(TelephonyManager::class.java)?.unregisterTelephonyCallback(telephonyCallback)
@@ -736,6 +737,7 @@ class LibrePodsService: Service() {
             StemEffect.SHUTTER -> withContext(Dispatchers.Main) {
                 if (LibrePodsAccessibilityService.instance.value?.pressShutter() != true) Log.w(TAG, "no shutter button found")
             }
+            StemEffect.BACKGROUND_SOUND -> findAudioOutput(device)?.let { ListenService.toggleSound(this, it) }
             StemEffect.ASSISTANT -> try {
                 startActivity(Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: Exception) {
@@ -1008,7 +1010,7 @@ class LibrePodsService: Service() {
                 if (state.currentHeartRate?.timestamp != previousState.currentHeartRate?.timestamp) {
                     if (state.currentHeartRate == null) {
                         getSystemService(NotificationManager::class.java).cancel(999)
-                        saveToHealthConnect(heartRateBatch.take(), previousState.heartRateInterval)
+                        saveHeartRate(heartRateBatch.take(), previousState.heartRateInterval)
                     }
                     state.currentHeartRate?.let { heartRateSample ->
                         Log.i(
@@ -1513,41 +1515,40 @@ class LibrePodsService: Service() {
     }
 
     private fun processHeartRateSample(heartRateSample: HeartRateSample, interval: Duration, alertThreshold: Int?) {
-        CoroutineScope(Dispatchers.IO).launch {
-            Log.d(TAG, "inserting to local db")
-            heartRateRepository.insert(heartRateSample)
-        }
-
-        CoroutineScope(Dispatchers.Default).launch {
-            val notificationManager = getSystemService(NotificationManager::class.java)
-
-            if (alertThreshold != null && heartRateSample.bpm > alertThreshold) {
-                val notification = NotificationCompat.Builder(this@LibrePodsService, "hrm_alert")
-                    .setSmallIcon(R.drawable.ic_pulse_alert)
-                    .setContentTitle(getString(R.string.high_heart_rate))
-                    .setContentText(
-                        getString(
-                            R.string.high_heart_rate_notification_text,
-                            heartRateSample.bpm
-                        )
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        if (alertThreshold != null && heartRateSample.bpm > alertThreshold) {
+            val notification = NotificationCompat.Builder(this@LibrePodsService, "hrm_alert")
+                .setSmallIcon(R.drawable.ic_pulse_alert)
+                .setContentTitle(getString(R.string.high_heart_rate))
+                .setContentText(
+                    getString(
+                        R.string.high_heart_rate_notification_text,
+                        heartRateSample.bpm
                     )
-                    .setPriority(NotificationCompat.PRIORITY_MAX)
-                    .setOnlyAlertOnce(true)
-                    .build()
+                )
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOnlyAlertOnce(true)
+                .build()
 
-                notificationManager.notify(999, notification)
-            } else {
-                if (notificationManager.activeNotifications.any { it.id == 999 }) {
-                    notificationManager.cancel(999)
-                }
-            }
+            notificationManager.notify(999, notification)
+            heartRateAlertShown = true
+        } else if (heartRateAlertShown) {
+            notificationManager.cancel(999)
+            heartRateAlertShown = false
         }
 
-        saveToHealthConnect(heartRateBatch.add(heartRateSample), interval)
+        saveHeartRate(heartRateBatch.add(heartRateSample), interval)
+    }
+
+    /** Saves a whole batch at once: a database write for each second would keep the storage busy. */
+    private fun saveHeartRate(samples: List<HeartRateSample>, interval: Duration) {
+        if (samples.isEmpty()) return
+        // not the service's scope: the last batch is written while the service stops
+        CoroutineScope(Dispatchers.IO).launch { heartRateRepository.insert(samples) }
+        saveToHealthConnect(samples, interval)
     }
 
     private fun saveToHealthConnect(samples: List<HeartRateSample>, interval: Duration) {
-        if (samples.isEmpty()) return
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) < 7) return
         if (checkSelfPermission(HealthPermission.getWritePermission(HeartRateRecord::class)) != PackageManager.PERMISSION_GRANTED) return
         val client = healthConnectClient ?: return

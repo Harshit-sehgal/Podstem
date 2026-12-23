@@ -47,4 +47,13 @@ class BackgroundSoundTest {
         assertTrue(out[0] in 350..400 && out[2] in -400..-350)
         assertTrue(out[4] > 30_000 && out[6] < -30_000)
     }
+
+    @Test
+    fun `the sleep timer fades out over the last half minute`() {
+        assertEquals(1f, sleepFade(null), 0f)
+        assertEquals(1f, sleepFade(60_000), 0f)
+        assertEquals(0.25f, sleepFade(15_000), 0.001f) // squared, so it sounds even
+        assertEquals(0f, sleepFade(0), 0f)
+        assertEquals(0f, sleepFade(-5), 0f)
+    }
 }

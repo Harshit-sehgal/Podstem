@@ -139,4 +139,19 @@
     <string name="share_audio_description">Phones with dual audio, such as Samsung Galaxy, can play to two pairs at once</string>
     <string name="case_sounds">Charging case sounds</string>
     <string name="case_sounds_description">The case plays a sound when it starts charging or is low on battery.</string>
+
+    <string name="press_and_hold_sound_description">Starts and stops the sound you played last.</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_ends">Fades out and stops at %1$s.</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="heart_rate_history_hour">Hour</string>
+    <string name="heart_rate_history_day">Day</string>
+    <string name="heart_rate_history_week">Week</string>
+    <string name="heart_rate_history_empty">Nothing measured in this time. Start a reading above; it appears here after a minute.</string>
+    <string name="heart_rate_history_value">%1$d bpm</string>
+    <string name="heart_rate_history_span">%1$d–%2$d bpm</string>
+    <string name="heart_rate_history_average">Average %1$d bpm</string>
 </resources>

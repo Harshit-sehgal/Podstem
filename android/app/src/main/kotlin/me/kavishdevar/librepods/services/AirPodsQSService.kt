@@ -23,6 +23,16 @@ import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 
+internal fun TileService.openApp() {
+    val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+    } else {
+        @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
+        startActivityAndCollapse(intent)
+    }
+}
+
 /** Shows the listening mode and moves on to the next one when tapped. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AirPodsQSService : TileService() {
@@ -60,13 +70,7 @@ class AirPodsQSService : TileService() {
         if (service != null && device != null && listeningModes(device).isNotEmpty()) {
             scope.launch(Dispatchers.IO) { service.cycleListeningMode(device) }
         } else {
-            val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-            } else {
-                @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
-                startActivityAndCollapse(intent)
-            }
+            openApp()
         }
     }
 

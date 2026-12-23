@@ -21,6 +21,7 @@ package me.kavishdevar.librepods.presentation.viewmodel
 import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -39,7 +41,6 @@ import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.bluetooth.att.ATTHandle
 import me.kavishdevar.librepods.core.data.StemAction
-import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.data.recording.Recording
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleMetadata
@@ -49,10 +50,11 @@ import me.kavishdevar.librepods.data.xposed.XposedRemotePrefProvider
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.database.app.AppStateEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
+import me.kavishdevar.librepods.repository.HeartRateHistory
+import me.kavishdevar.librepods.repository.HeartRateRange
 import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
 import kotlin.time.Duration
-import kotlin.time.Instant
 
 data class AppleUiState(
     val state: AppleState = AppleState(),
@@ -67,10 +69,6 @@ data class AppleUiState(
     val isPremium: Boolean = false,
     val vendorIdHook: Boolean = false,
     val recordings: List<Recording> = emptyList(),
-
-    val heartRateSamples: List<HeartRateSample> = emptyList(),
-
-    val heartRateRange: ClosedRange<Long>? = null,
 )
 
 class AppleViewModel(
@@ -85,19 +83,16 @@ class AppleViewModel(
 
     private var attObserveJob: Job? = null
 
-    private val _heartRateRange = MutableStateFlow<ClosedRange<Long>?>(null)
+    private val _heartRateRange = MutableStateFlow(HeartRateRange.DAY)
+    val heartRateRange = _heartRateRange.asStateFlow()
 
-    private val heartRateSamples: Flow<List<HeartRateSample>> = _heartRateRange
-        .transformLatest { range ->
-            if (range == null) {
-                emit(emptyList())
-            } else {
-                val startInstant = Instant.fromEpochMilliseconds(range.start)
-                val endInstant = Instant.fromEpochMilliseconds(range.endInclusive)
-                val samples = heartRateRepository.get(startInstant, endInstant)
-                emit(samples)
-            }
+    /** Read again now and then while someone is looking; new samples are saved once a minute. */
+    val heartRateHistory: Flow<HeartRateHistory> = _heartRateRange.transformLatest { range ->
+        while (true) {
+            emit(heartRateRepository.history(range))
+            delay(20.seconds)
         }
+    }
 
     private val deviceDetails = combine(
         device.state,
@@ -123,18 +118,14 @@ class AppleViewModel(
     val uiState = combine(
         deviceDetails,
         appData,
-        billingManager.provider.isPremium,
-        _heartRateRange,
-        heartRateSamples
-    ) { details, (appState, appSettings), isPremium, heartRateRange, heartRateSamples ->
+        billingManager.provider.isPremium
+    ) { details, (appState, appSettings), isPremium ->
         details.copy(
             isPremium = isPremium,
             vendorIdHook = XposedRemotePrefProvider.create().getBoolean(
                 "vendor_id_hook",
                 false
             ), // TODO: make this a Flow (even if it means polling every few seconds?)
-            heartRateRange = heartRateRange,
-            heartRateSamples = heartRateSamples,
             appState = appState,
             appSettings = appSettings
         )
@@ -232,7 +223,7 @@ class AppleViewModel(
 
     fun startHr() = device.startHr()
     fun stopHr() = device.stopHr()
-    fun setHrRange(range: ClosedRange<Long>) {
+    fun setHeartRateRange(range: HeartRateRange) {
         _heartRateRange.value = range
     }
 

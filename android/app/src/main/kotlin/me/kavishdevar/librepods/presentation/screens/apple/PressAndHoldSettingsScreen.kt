@@ -86,7 +86,9 @@ fun LongPress(
         ) {
             Spacer(modifier = Modifier.height(topPadding))
 
-            StyledList {
+            StyledList(
+                description = if (longPressAction == StemAction.BACKGROUND_SOUND) stringResource(R.string.press_and_hold_sound_description) else null
+            ) {
                 styledListItem(
                     contentText = stringResource(R.string.listening_mode),
                     selected = longPressAction == StemAction.CYCLE_listening_mode_MODES,
@@ -105,6 +107,18 @@ fun LongPress(
                         viewModel.setLongPressAction(
                             side,
                             StemAction.DIGITAL_ASSISTANT
+                        )
+                    },
+                    enabled = uiState.isPremium
+                )
+
+                styledListItem(
+                    contentText = stringResource(R.string.background_sounds),
+                    selected = longPressAction == StemAction.BACKGROUND_SOUND,
+                    onClick = {
+                        viewModel.setLongPressAction(
+                            side,
+                            StemAction.BACKGROUND_SOUND
                         )
                     },
                     enabled = uiState.isPremium

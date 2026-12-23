@@ -1,29 +1,17 @@
 package me.kavishdevar.librepods.repository
 
-import me.kavishdevar.librepods.database.heartrate.HeartRateDao
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
+import me.kavishdevar.librepods.database.heartrate.HeartRateDao
 import me.kavishdevar.librepods.database.heartrate.HeartRateSampleEntity
-import kotlin.time.Instant
 
 class HeartRateRepository(
     private val dao: HeartRateDao,
 ) {
-    suspend fun insert(sample: HeartRateSample) {
-        dao.insert(sample.toEntity())
+    suspend fun insert(samples: List<HeartRateSample>) =
+        dao.insert(samples.map { HeartRateSampleEntity(timestamp = it.timestamp, bpm = it.bpm) })
+
+    suspend fun history(range: HeartRateRange): HeartRateHistory {
+        val start = range.start(System.currentTimeMillis())
+        return HeartRateHistory.of(range, start, dao.bars(start, range.width, range.bars))
     }
-
-    suspend fun get(
-        start: Instant,
-        end: Instant,
-    ): List<HeartRateSample> = dao.get(start, end).map { it.toSample() }
-
-    private fun HeartRateSample.toEntity() = HeartRateSampleEntity(
-        timestamp = timestamp,
-        bpm = bpm
-    )
-
-    private fun HeartRateSampleEntity.toSample() = HeartRateSample(
-        bpm = bpm,
-        timestamp = timestamp
-    )
 }

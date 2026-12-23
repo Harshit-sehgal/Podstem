@@ -59,7 +59,11 @@ import me.kavishdevar.librepods.presentation.components.primitives.StyledToggle
 import me.kavishdevar.librepods.presentation.icons.LocalIcons
 import me.kavishdevar.librepods.data.app.DesignSystem
 import me.kavishdevar.librepods.presentation.design.LocalDesign
+import me.kavishdevar.librepods.presentation.components.apple.HeartRateHistoryCard
 import me.kavishdevar.librepods.presentation.viewmodel.AppleUiState
+import me.kavishdevar.librepods.repository.HeartRateHistory
+import me.kavishdevar.librepods.repository.HeartRateRange
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.kavishdevar.librepods.presentation.viewmodel.AppleViewModel
 import java.time.Instant
 import java.time.ZoneId
@@ -73,13 +77,17 @@ fun HeartRateRoute(
     navigateBack: (() -> Unit)?
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val history by viewModel.heartRateHistory.collectAsStateWithLifecycle(null)
+    val historyRange by viewModel.heartRateRange.collectAsState()
 
     HeartRateScreen(
         uiState = uiState,
         navigateBack = navigateBack,
         startHr = viewModel::startHr,
         stopHr = viewModel::stopHr,
-        setHrRange = viewModel::setHrRange,
+        history = history,
+        historyRange = historyRange,
+        setHistoryRange = viewModel::setHeartRateRange,
         updateSettings = viewModel::updateSettings
     )
 }
@@ -90,7 +98,9 @@ fun HeartRateScreen(
     navigateBack: (() -> Unit)?,
     startHr: () -> Unit,
     stopHr: () -> Unit,
-    setHrRange: (ClosedRange<Long>) -> Unit,
+    history: HeartRateHistory?,
+    historyRange: HeartRateRange,
+    setHistoryRange: (HeartRateRange) -> Unit,
     updateSettings: (transform: (AppleSettings) -> AppleSettings) -> Unit,
 ) {
     val design = LocalDesign.current
@@ -269,6 +279,8 @@ fun HeartRateScreen(
                 }
             }
 
+            HeartRateHistoryCard(history, historyRange, setHistoryRange)
+
             AnimatedVisibility(visible = !healthPermissions.status.isGranted) {
                 StyledListItem(
                     contentText = stringResource(R.string.permission_healthconnect),
@@ -349,17 +361,6 @@ fun HeartRateScreen(
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
-
-            // TODO: graph or something
-//            Column(
-//                modifier = Modifier
-//                    .fillMaxWidth()
-//                    .heightIn(min = 350.dp)
-//                    .background(
-//                        MaterialTheme.colorScheme.surfaceContainerHigh,
-//                        RoundedCornerShape(28.dp)
-//                    )
-//            ) { }
 
             Spacer(modifier = Modifier.height(bottomPadding))
         }

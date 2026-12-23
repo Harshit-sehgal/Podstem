@@ -31,6 +31,7 @@ PRESS = {"single": 5, "double": 6, "triple": 7, "long": 8}
 MOTION = 16
 CASE, RIGHT, LEFT = 0x08, 0x02, 0x04
 AUDIO_FILE = os.environ.get("AUDIO_FILE")  # gets the SBC frames the phone plays
+FIRMWARE = os.environ.get("FIRMWARE", "8")  # major version; 9 asks for heart rate in another way
 MIC_FILE = os.environ.get("MIC_FILE")
 MODELS = {"A3048": (0x24, 0x20), "A2084": (0x0E, 0x20), "A3063": (0x27, 0x20)}
 
@@ -72,8 +73,8 @@ class FakeAirPods:
         self.send(0x09, bytes([identifier]) + self.controls[identifier].ljust(4, b"\0"))
 
     def send_information(self):
-        fields = ["\x05", self.name, self.model, "Apple Inc.", "TESTSERIAL", "81.2675000075000000.7432", "81.2675000075000000.7432",
-                  "1.0.0", "com.apple.accessory.updater.app.71", "TESTLEFT", "TESTRIGHT", "8454480"]
+        fields = ["\x05", self.name, self.model, "Apple Inc.", "TESTSERIAL", FIRMWARE + "1.2675000075000000.7432", FIRMWARE + "1.2675000075000000.7432",
+                  "1.0.0", "com.apple.accessory.updater.app.71", "TESTLEFT", "TESTRIGHT", FIRMWARE + "454480"]
         self.send(0x1D, b"\x02\x00" + b"\0".join(f.encode() for f in fields) + b"\0")
 
     def on_packet(self, data):
@@ -167,8 +168,10 @@ class FakeAirPods:
         if task := self.sensors.pop(service, None):
             task.cancel()
         print(f"sensor {service} every {interval} s", flush=True)
+        if service == (19 if FIRMWARE == "9" else 84):
+            return  # not how this firmware does it, so nothing comes back
         if interval:
-            self.sensors[service] = asyncio.ensure_future(self.report(service, interval))
+            self.sensors[service] = asyncio.ensure_future(self.report(20 if service == 84 else service, interval))
 
     async def report(self, service, interval):
         sequence = 0

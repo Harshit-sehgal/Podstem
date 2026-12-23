@@ -87,7 +87,7 @@ class BLEManager(
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
             while (isActive) {
-                delay(timeoutDuration / 2)
+                delay(if (savePower) timeoutDuration * 2 else timeoutDuration / 2)
                 getDevices().values.filterIsInstance<AppleDevice>().forEach { device ->
                     if (device.connectionState.value == ConnectionState.AVAILABLE && !isFresh(device)) {
                         Log.i(TAG, "Device ${device.macAddress.toRedactedString()} timed out (no packets received). setting to DISCONNECTED")

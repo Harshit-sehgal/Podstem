@@ -43,6 +43,7 @@ enum class StemAction {
     PREVIOUS_TRACK,
     NEXT_TRACK,
     DIGITAL_ASSISTANT,
+    BACKGROUND_SOUND,
     CYCLE_listening_mode_MODES;
     companion object {
         fun fromString(action: String): StemAction? {

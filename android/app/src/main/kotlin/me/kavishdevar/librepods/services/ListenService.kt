@@ -20,13 +20,19 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import me.kavishdevar.librepods.R
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "ListenService"
 private const val EXTRA_SOUND = "sound"
@@ -39,6 +45,9 @@ sealed interface Listening {
     data object Room : Listening
     data class Sound(val sound: BackgroundSound) : Listening
 }
+
+/** [endsAt] is in elapsedRealtime. */
+data class SleepTimer(val minutes: Int, val endsAt: Long = SystemClock.elapsedRealtime() + minutes * 60_000L)
 
 /**
  * Plays the phone's microphone (Live Listen) or a background sound on the AirPods, also with the
@@ -53,12 +62,42 @@ class ListenService : Service() {
         val gain = MutableStateFlow(3f)
         val soundVolume = MutableStateFlow(0.5f)
 
+        /** What the tile and a press and hold play: the sound chosen last. */
+        val lastSound = MutableStateFlow(BackgroundSound.RAIN)
+
+        /** Ends the background sound; null lets it go on until stopped. */
+        val sleepTimer = MutableStateFlow<SleepTimer?>(null)
+
+        /** Restores the choices above and keeps them from now on, all but the timer. */
+        suspend fun remember(context: Context) {
+            val saved = context.getSharedPreferences("listen", MODE_PRIVATE)
+            gain.value = saved.getFloat("gain", gain.value)
+            soundVolume.value = saved.getFloat("volume", soundVolume.value)
+            lastSound.value = BackgroundSound.entries.find { it.name == saved.getString("sound", null) } ?: lastSound.value
+            combine(gain, soundVolume, lastSound, ::Triple).drop(1).debounce(500.milliseconds).collect { (gain, volume, sound) ->
+                saved.edit {
+                    putFloat("gain", gain)
+                    putFloat("volume", volume)
+                    putString("sound", sound.name)
+                }
+            }
+        }
+
+        fun toggleSound(context: Context, output: AudioDeviceInfo) {
+            if (active.value is Listening.Sound) stop(context)
+            else start(context, Listening.Sound(lastSound.value), output)
+        }
+
         fun start(context: Context, what: Listening, output: AudioDeviceInfo) {
-            context.startForegroundService(
-                Intent(context, ListenService::class.java)
-                    .putExtra(EXTRA_SOUND, (what as? Listening.Sound)?.sound?.name)
-                    .putExtra(EXTRA_OUTPUT, output.id)
-            )
+            try {
+                context.startForegroundService(
+                    Intent(context, ListenService::class.java)
+                        .putExtra(EXTRA_SOUND, (what as? Listening.Sound)?.sound?.name)
+                        .putExtra(EXTRA_OUTPUT, output.id)
+                )
+            } catch (e: IllegalStateException) { // not on screen, and the system doesn't allow it this time
+                Log.w(TAG, "can't start from the background", e)
+            }
         }
 
         fun stop(context: Context) {
@@ -105,6 +144,8 @@ class ListenService : Service() {
         }
         stopPlaying()
         _active.value = what
+        if (what is Listening.Sound) lastSound.value = what.sound
+        else sleepTimer.value = null // it only ends sounds, and would be over by the next one
         playing = thread(start = false, name = "listen", priority = Thread.MAX_PRIORITY) {
             try {
                 play(what, output)
@@ -124,6 +165,7 @@ class ListenService : Service() {
         stopPlaying()
         unregisterReceiver(noisy)
         _active.value = null
+        sleepTimer.value = null
         super.onDestroy()
     }
 
@@ -155,7 +197,9 @@ class ListenService : Service() {
                 is Listening.Sound -> {
                     val generator = SoundGenerator(what.sound)
                     while (keepsPlaying(track, output)) {
-                        track.setVolume(soundVolume.value)
+                        val fade = sleepFade(sleepTimer.value?.let { it.endsAt - SystemClock.elapsedRealtime() })
+                        if (fade == 0f) break
+                        track.setVolume(soundVolume.value * fade)
                         generator.fill(chunk)
                         if (track.write(chunk, 0, chunk.size) < 0) break
                     }
