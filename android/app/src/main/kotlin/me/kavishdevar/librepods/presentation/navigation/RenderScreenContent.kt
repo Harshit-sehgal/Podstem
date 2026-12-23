@@ -1,5 +1,9 @@
 package me.kavishdevar.librepods.presentation.navigation
 
+import me.kavishdevar.librepods.presentation.screens.apple.ConversationAwarenessRoute
+import me.kavishdevar.librepods.presentation.screens.apple.CameraRemoteRoute
+import me.kavishdevar.librepods.presentation.screens.apple.AlertsAndAnnouncementsRoute
+import me.kavishdevar.librepods.presentation.screens.apple.FindRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
@@ -158,7 +162,11 @@ fun RenderScreenContent(
                 navigateToHeartRateScreen = { navigate(Screen.HeartRate(screen.macAddress)) },
                 navigateToDebugScreen = { navigate(Screen.Debug(screen.macAddress)) },
                 navigateToOverlaySettings = { navigate(Screen.OverlaySettings(screen.macAddress)) },
-                navigateToProxConnectSettings = { navigate(Screen.ProxConnectSettings(screen.macAddress)) }
+                navigateToProxConnectSettings = { navigate(Screen.ProxConnectSettings(screen.macAddress)) },
+                navigateToFind = { navigate(Screen.Find(screen.macAddress)) },
+                navigateToAlerts = { navigate(Screen.AlertsAndAnnouncements(screen.macAddress)) },
+                navigateToCameraRemote = { navigate(Screen.CameraRemote(screen.macAddress)) },
+                navigateToConversationAwareness = { navigate(Screen.ConversationAwareness(screen.macAddress)) }
             )
         }
 
@@ -585,6 +593,50 @@ fun RenderScreenContent(
                 viewModel = appleViewModel,
                 navigateBack = navigateBack,
                 navigateToAppSettings = { navigate(Screen.AppSettings) }
+            )
+        }
+
+        is Screen.Find -> {
+            val device = devices[screen.macAddress] as? AppleDevice ?: return
+            FindRoute(
+                viewModel = viewModel(
+                    key = "${screen.macAddress.value}:${device.connectionNumber}",
+                    factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)
+                ),
+                navigateBack = navigateBack
+            )
+        }
+
+        is Screen.AlertsAndAnnouncements -> {
+            val device = devices[screen.macAddress] as? AppleDevice ?: return
+            AlertsAndAnnouncementsRoute(
+                viewModel = viewModel(
+                    key = "${screen.macAddress.value}:${device.connectionNumber}",
+                    factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)
+                ),
+                navigateBack = navigateBack
+            )
+        }
+
+        is Screen.CameraRemote -> {
+            val device = devices[screen.macAddress] as? AppleDevice ?: return
+            CameraRemoteRoute(
+                viewModel = viewModel(
+                    key = "${screen.macAddress.value}:${device.connectionNumber}",
+                    factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)
+                ),
+                navigateBack = navigateBack
+            )
+        }
+
+        is Screen.ConversationAwareness -> {
+            val device = devices[screen.macAddress] as? AppleDevice ?: return
+            ConversationAwarenessRoute(
+                viewModel = viewModel(
+                    key = "${screen.macAddress.value}:${device.connectionNumber}",
+                    factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)
+                ),
+                navigateBack = navigateBack
             )
         }
 

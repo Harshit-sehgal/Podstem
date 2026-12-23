@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.core.devices
 import androidx.annotation.IntRange
 import kotlinx.serialization.Serializable
 import me.kavishdevar.librepods.core.data.StemAction
+import me.kavishdevar.librepods.core.data.StemPressType
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -14,8 +15,10 @@ data class AppleSettings(
 
     val cacheDisconnectedComponentBattery: Boolean = true,
 
-    val postureAlertEnabled: Boolean = true,
+    // keeps the motion sensors running while worn, so off unless asked for
+    val postureAlertEnabled: Boolean = false,
     val postureAlertThreshold: Int = 20,
+    val postureUprightPitch: Float = 0f,
 
     val headGesturesEnabled: Boolean = true, // head_gestures_enabled
     val headTrackingInterval: Duration = 40.milliseconds,
@@ -44,4 +47,15 @@ data class AppleSettings(
 
     val hrmAlertEnabled: Boolean = false,
     @IntRange(from = 120, to = 200) val hrmAlertThreshold: Int = 150,
+
+    // takes a photo with this press while a camera app is open
+    val cameraRemote: StemPressType? = null,
+
+    val lowBatteryAlerts: Boolean = true,
+    val fullyChargedAlerts: Boolean = true,
+    val leftBehindAlerts: Boolean = false,
+
+    val announceMessages: Boolean = false,
+    val announceCalls: Boolean = false,
+    val announceReminders: Boolean = false,
 ): DeviceSettings

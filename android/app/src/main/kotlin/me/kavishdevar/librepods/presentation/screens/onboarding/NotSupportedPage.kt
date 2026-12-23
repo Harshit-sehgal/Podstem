@@ -21,10 +21,12 @@ import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.components.common.AppInfoCard
 import me.kavishdevar.librepods.presentation.components.common.DeviceInfoCard
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItem
+import me.kavishdevar.librepods.presentation.components.primitives.StyledListItemOrientation
 
 @Composable
 fun NotSupportedPage(
-    bypassCompatibilityCheck: () -> Unit
+    bypassCompatibilityCheck: () -> Unit,
+    onForward: () -> Unit
 ) {
     val scrollState = rememberScrollState()
 
@@ -49,6 +51,12 @@ fun NotSupportedPage(
             Text(
                 text = stringResource(R.string.not_compatible_description),
                 style = MaterialTheme.typography.bodyMedium,
+            )
+            StyledListItem(
+                contentText = stringResource(R.string.basic_mode_title),
+                supportingText = stringResource(R.string.basic_mode_description),
+                orientation = StyledListItemOrientation.Vertical,
+                onClick = onForward
             )
             DeviceInfoCard()
             AppInfoCard()

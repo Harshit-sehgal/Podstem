@@ -151,7 +151,7 @@ fun BatteryView(
                             }
 
                             if (left != null && left.level > 0 && right != null && right.level > 0) {
-                                Spacer(modifier = Modifier.width(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                             }
 
                             if (right != null && right.level > 0) {

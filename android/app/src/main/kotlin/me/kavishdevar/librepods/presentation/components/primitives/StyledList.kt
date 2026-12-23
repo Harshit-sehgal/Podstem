@@ -32,8 +32,12 @@ import me.kavishdevar.librepods.presentation.design.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.design.LocalDesign
 import me.kavishdevar.librepods.presentation.design.sectionHeader
 
+/**
+ * Inline so that [content] runs in the caller's recompose scope. As a separate composable lambda it
+ * would recompose alone, and rows that appear or disappear would never reach the layout.
+ */
 @Composable
-fun StyledList(
+inline fun StyledList(
     modifier: Modifier = Modifier,
     scrollEnabled: Boolean = false,
     title: String? = null,
@@ -46,7 +50,19 @@ fun StyledList(
     key(key) {
         scope.content()
     }
+    StyledListLayout(scope.items, modifier, scrollEnabled, title, description, surfaceColor)
+}
 
+@PublishedApi
+@Composable
+internal fun StyledListLayout(
+    items: List<@Composable (Int, Int) -> Unit>,
+    modifier: Modifier,
+    scrollEnabled: Boolean,
+    title: String?,
+    description: String?,
+    surfaceColor: Color
+) {
     val design = LocalDesign.current
     val m3eEnabled = design.system == DesignSystem.Material
 
@@ -86,8 +102,8 @@ fun StyledList(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
-            scope.items.forEachIndexed { index, item ->
-                item(index, scope.items.size)
+            items.forEachIndexed { index, item ->
+                item(index, items.size)
             }
             Spacer(modifier = Modifier.height(if(m3eEnabled) 4.dp else 0.dp))
         }
@@ -108,7 +124,7 @@ fun StyledList(
 }
 
 class StyledListScope {
-    internal val items =
+    @PublishedApi internal val items =
         mutableListOf<@Composable (Int, Int) -> Unit>()
 
     fun item(

@@ -1,67 +1,76 @@
-## Root Requirement
+# BudBridge
 
-- Features requiring the VendorID hook ([the features marked with an asterisk here](https://github.com/kavishdevar/librepods#key-features)) will always require root regardless of your device/OS.
-- You can use LibrePods without root on following device configurations:
-  - All devices running Android 17+
-  - Oppo/OnePlus/Realme devices running Android 16
-  - Google Pixel devices running Android 16 March update or later **and the Google Play system update**
-- On other devices, LibrePods needs root because of a bug in the Android Bluetooth stack Fluoride/non-compliance of Apple with Bluetooth standards. You must have an Xposed framework installed for the app to work around this and connect to AirPods. [This issue was being tracked here](https://issuetracker.google.com/issues/371713238). **Please do not comment on the issue thread.** The issue has already been resolved and should be available in **Android 17** for all devices.
+Use AirPods on Android much like on an iPhone. BudBridge is a fork of
+[LibrePods](https://github.com/kavishdevar/librepods) by kavishdevar and contributors, under the same
+[GPL-3.0 license](../LICENSE). It is not affiliated with Apple or with the LibrePods project.
 
-> [!IMPORTANT]
-> This workaround with Xposed is not guaranteed to work on all devices.
+## Which phones
 
-## Installation
+| Phone | What works |
+| --- | --- |
+| Android 17, any maker | everything below |
+| Pixel with Android 16 (March 2026 update or later) | everything below |
+| OnePlus, Oppo, Realme with Android 16 | everything below |
+| Any other phone with Android 13 or later | basic features only: battery, ear detection, popups, alerts, announcements, finding |
+| Rooted phone with Xposed | everything, plus the features marked "root" |
 
-### Google Play Store
+## Features
 
-If you are using a supported device/OS combination, you can install LibrePods from the Google Play Store. You can use the VendorID hook features with root even from the Play Store version.
+- Lid-open card, connected popup, battery for each bud and the case, widgets, quick settings tile
+- Noise cancellation, transparency, adaptive and off; press and hold per bud
+- Ear detection with play and pause, automatic connection, disconnect when not worn
+- Conversation awareness, personalized volume, adaptive strength, one-bud noise cancellation
+- Head gestures for calls, head tracking view, posture alert
+- Heart rate with alerts and Health Connect (AirPods Pro 3)
+- Equalizer, microphone side, call controls, charge limit, swipe and press timing, rename
+- Find: play a sound, follow the signal, last place seen, left-behind alert
+- Spoken notifications, low battery and fully charged alerts
+- Camera remote from the stem, voice recorder
+- Root only: hearing aid, transparency tuning, loud sound reduction, switching with Apple devices
 
-<a href="https://play.google.com/store/apps/details?id=me.kavishdevar.librepods"><img width="170" alt="GetItOnGooglePlay_Badge_Web_color_English" src="https://github.com/user-attachments/assets/2948308f-af92-443f-94d9-ee381c3a6ccc"/></a>
+Not possible in any Android app: the Find My network, firmware updates, Audio Sharing, Apple's
+Personalized Spatial Audio, the ear tip fit test and the hearing test.
 
-### GitHub Releases
+## Install
 
-If you need Xposed because of the [root requirement](#root-requirement), you will have to use the apk/zip from the [GitHub releases](https://github.com/kavishdevar/librepods/releases/latest).
+1. Build the app (below) or take the file you were given.
+2. Copy `app-foss-release.apk` to the phone and open it. Allow installing from that source when asked.
+3. Pair the AirPods in the phone's Bluetooth settings: lid open, hold the button on the case until
+   the light flashes white.
+4. Open BudBridge and grant the permissions. On Android 17, choose **Allow** when it asks to access
+   the AirPods; Android requires that before an app may connect them.
 
-### As a system app (root module)
+For the iPhone look: Settings, Appearance, Apple.
 
-If you want LibrePods to have privileged Bluetooth permissions to 
-- show battery status in the system settings and widgets
-- show AirPods icon in the system settings (xposed is also currently required for this)
-- switch audio to phone speakers when you are not wearing your AirPods
+## Build
 
-you can install the root module. This is optional and only provides extra features, but it is not required for the app to work.
+Needs JDK 21 and the Android SDK.
 
-> [!IMPORTANT]
-> When using the root module, do not install the Play Store version. There might be issues because of the signature mismatch between the Play Store version and the root module.
+```sh
+./gradlew :app:assembleFossRelease   # app/build/outputs/apk/foss/release/app-foss-release.apk
+./gradlew :core:testDebugUnitTest :app:testFossDebugUnitTest
+```
 
-## Nightly/Development Builds
+Without the `RELEASE_*` entries in `local.properties` the app is signed with your machine's debug key.
+That is fine for your own phone. An update must be signed with the same key as the installed app.
 
-Want to try the latest features before they're officially released? You can grab nightly builds from the [latest nightly release](https://github.com/kavishdevar/librepods/releases?q=nightly).
+## Test without AirPods
 
-> [!WARNING]
-> These builds are automatically generated from the latest code and may contain new features and bug fixes that haven't been included in a stable release yet. However, please note that they may also be less stable than official releases, so use them at your own risk.
+`tools/fake_airpods.py` pretends to be a pair on the emulator's virtual radio. Start an emulator, then:
 
-## Screenshots
+```sh
+pip install "bumble[android]"
+python tools/fake_airpods.py android-netsim A3048    # the model number to imitate
+echo "lid open" | nc -q1 localhost 7777              # also: ear in in, battery left 15, press left long, nod
+```
 
-|                                                                                 |                                            |                                                                      |
-| ------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| ![Settings 1](./imgs/settings-1.png)                                            | ![Settings 2](./imgs/settings-2.png)       | ![Head Tracking and Gestures](./imgs/head-tracking-and-gestures.png) |
-| ![Long Press Configuration](./imgs/long-press.png)                              | ![Customizations 1](./imgs/customizations-1.png)                                | ![accessibility](./imgs/accessibility.png) |
-| ![transparency](./imgs/transparency.png)                                        | ![hearing-aid](./imgs/hearing-aid.png)     | ![hearing-test](./imgs/hearing-test.png)   |
-| ![hearing-aid-adjustments](./imgs/hearing-aid-adjustments.png)                  | ![Battery Notification and QS Tile for NC Mode](./imgs/notification-and-qs.png) | ![Widget](./imgs/widget.png)               |
+It checks the app and Android's Bluetooth stack, not Apple's firmware.
 
+## If something does not work
 
-here's a very unprofessional demo video
-
-https://github.com/user-attachments/assets/43911243-0576-4093-8c55-89c1db5ea533
-
-### Troubleshooting steps for common errors
-- Ensure the correct scope is set in LSPosed/Vector.
-- Ensure there is no root-hiding module preventing the hook from loading on the Bluetooth app.
-- Restart your phone after confirming the scope.
-
-### A few notes
-
-- Due to recent AirPods' firmware upgrades, you must enable `Off listening mode` to switch to `Off`. This is because in this mode, loud sounds are not reduced.
-
-- When renaming your AirPods through the app, you'll need to re-pair them with your phone for the name change to take effect. This is a limitation of how Bluetooth device naming works on Android.
+- **Settings do not appear:** the phone may be in the basic group above. Battery and popups still work.
+- **It stops in the background:** exempt BudBridge from battery optimization in the phone's settings.
+- **Connecting hangs:** put the AirPods in the case, close the lid for a few seconds, and try again.
+- **"Off" is missing:** newer AirPods hide it until you turn on "Off listening mode" on their page.
+- **Old name after renaming:** pair the AirPods again. Android keeps the name from pairing.
+- **Rooted, but no connection:** check the module's scope in LSPosed and restart the phone.

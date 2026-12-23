@@ -6,6 +6,10 @@
         android:name="android.hardware.telephony"
         android:required="false" />
 
+    <uses-feature
+        android:name="android.software.companion_device_setup"
+        android:required="false" />
+
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"
         tools:ignore="ForegroundServicesPolicy" />
@@ -42,18 +46,17 @@
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-<!--    <uses-permission android:name="android.permission.INTERNET" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"-->
-<!--        android:maxSdkVersion="30" />-->
-<!--    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"-->
-<!--        android:maxSdkVersion="30" />-->
+    <!-- optional: where the AirPods were last connected; never used for the Bluetooth scan -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="com.android.vending.BILLING" />
 
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
 
     <application
         android:name=".LibrePodsApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
@@ -66,6 +69,7 @@
         tools:ignore="UnusedAttribute" >
         <receiver
             android:name=".presentation.widgets.NoiseControlWidget"
+            android:label="@string/listening_mode"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -78,6 +82,7 @@
 
         <receiver
             android:name=".presentation.widgets.BatteryWidget"
+            android:label="@string/battery_widget_label"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -111,27 +116,20 @@
         </activity>
 
         <activity
-            android:name=".presentation.activities.TestActivity"
-            android:exported="true"
-            android:theme="@style/Theme.LibrePods"
-            android:label="@string/test">
-        </activity>
-
-        <activity
             android:name=".presentation.activities.NoiseControlWidgetConfigurationActivity"
             android:exported="false" />
 
         <service
             android:name=".services.LibrePodsService"
             android:enabled="true"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="connectedDevice"
             android:permission="android.permission.BLUETOOTH_CONNECT" />
         <service
             android:name=".services.AirPodsQSService"
             android:exported="true"
             android:icon="@drawable/ic_airpods"
-            android:label="ANC Mode"
+            android:label="@string/listening_mode"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -148,6 +146,15 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+        <service
+            android:name=".services.NotificationAnnouncerService"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
         <receiver
             android:name=".receivers.BootReceiver"
@@ -195,5 +202,11 @@
         <!-- media key bridge receiver registered by the Xposed hook (see KotlinModule) -->
         <package android:name="com.google.android.bluetooth" />
         <package android:name="com.android.bluetooth" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VOICE_COMMAND" />
+        </intent>
     </queries>
 </manifest>

@@ -18,7 +18,6 @@
 
 package me.kavishdevar.librepods.presentation.screens.apple
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -40,8 +39,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import me.kavishdevar.librepods.services.listeningModes
+import me.kavishdevar.librepods.services.allowOff
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.devices.AirPodsSpecs
+import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.data.StemAction
 import me.kavishdevar.librepods.presentation.components.primitives.StyledButton
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
@@ -62,14 +65,6 @@ fun LongPress(
 
     val state = uiState.state
     val settings = uiState.settings
-
-    val modesByte = state.controlStates[ControlCommandIdentifier.LISTENING_MODE_CONFIGS]?.get(0) ?: 0
-
-    Log.d("PressAndHoldSettingsScreen", "Current modes state: ${modesByte.toString(2)}")
-    Log.d("PressAndHoldSettingsScreen", "Off mode: ${(modesByte and 0x01) != 0.toByte()}")
-    Log.d("PressAndHoldSettingsScreen", "Transparency mode: ${(modesByte and 0x04) != 0.toByte()}")
-    Log.d("PressAndHoldSettingsScreen", "Noise Cancellation mode: ${(modesByte and 0x02) != 0.toByte()}")
-    Log.d("PressAndHoldSettingsScreen", "Adaptive mode: ${(modesByte and 0x08) != 0.toByte()}")
 
     val longPressAction = if (name == stringResource(R.string.left)) settings.leftLongPressAction else settings.rightLongPressAction
 
@@ -143,7 +138,7 @@ fun LongPress(
                     title = stringResource(R.string.listening_mode),
                     description = stringResource(R.string.press_and_hold_listening_mode_description)
                 ) {
-                    if (state.controlStates[ControlCommandIdentifier.ALLOW_OFF_OPTION]?.get(0) == 1.toByte()) {
+                    if (1 in listeningModes(uiState.metadata.model, state.allowOff)) {
                         styledListItem(
                             contentText = stringResource(R.string.off),
                             supportingText = stringResource(R.string.listening_mode_off_description),
@@ -155,7 +150,7 @@ fun LongPress(
                             leadingContent = {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_noise_cancellation),
-                                    contentDescription = "Icon",
+                                    contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .height(42.dp)
@@ -176,7 +171,7 @@ fun LongPress(
                         leadingContent = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_transparency),
-                                contentDescription = "Icon",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .height(42.dp)
@@ -185,25 +180,27 @@ fun LongPress(
                         }
                     )
 
-                    styledListItem(
-                        contentText = stringResource(R.string.adaptive),
-                        supportingText = stringResource(R.string.listening_mode_adaptive_description),
-                        selected = (currentByte and 0x08) != 0,
-                        onClick = {
-                            viewModel.toggleListeningMode(0x08)
-                        },
-                        orientation = StyledListItemOrientation.Vertical,
-                        leadingContent = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_adaptive),
-                                contentDescription = "Icon",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .height(42.dp)
-                                    .wrapContentWidth()
-                            )
-                        }
-                    )
+                    if (AirPodsSpecs.getSpec(uiState.metadata.model).baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO)) {
+                        styledListItem(
+                            contentText = stringResource(R.string.adaptive),
+                            supportingText = stringResource(R.string.listening_mode_adaptive_description),
+                            selected = (currentByte and 0x08) != 0,
+                            onClick = {
+                                viewModel.toggleListeningMode(0x08)
+                            },
+                            orientation = StyledListItemOrientation.Vertical,
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_adaptive),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .height(42.dp)
+                                        .wrapContentWidth()
+                                )
+                            }
+                        )
+                    }
 
                     styledListItem(
                         contentText = stringResource(R.string.noise_cancellation),
@@ -216,7 +213,7 @@ fun LongPress(
                         leadingContent = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_noise_cancellation),
-                                contentDescription = "Icon",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .height(42.dp)

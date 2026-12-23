@@ -22,6 +22,8 @@ import android.annotation.SuppressLint
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.view.RoundedCorner
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionScope
@@ -381,8 +383,15 @@ fun StyledScaffold(
                                     Text(
                                         text = it,
                                         style = MaterialTheme.typography.titleLarge,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        textAlign = TextAlign.Center
+                                        // clear of the round buttons on either side
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 72.dp),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        autoSize = TextAutoSize.StepBased(
+                                            minFontSize = 13.sp,
+                                            maxFontSize = MaterialTheme.typography.titleLarge.fontSize
+                                        )
                                     )
                                 }
                             }

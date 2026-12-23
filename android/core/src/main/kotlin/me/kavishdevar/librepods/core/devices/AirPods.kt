@@ -308,7 +308,8 @@ object AirPodsSpecs {
             primaryImageRes = R.drawable.img_airpods_pro_1_buds,
             caseImageRes = R.drawable.img_airpods_pro_1_case,
             baseCapabilities = setOf(
-                BaseCapability.LISTENING_MODE
+                BaseCapability.LISTENING_MODE,
+                BaseCapability.STEM_CONFIG
             )
         ),
         AirPodsModel.AIRPODS_PRO_2_LIGHTNING to AirPodsSpec(

@@ -18,6 +18,13 @@
 
 package me.kavishdevar.librepods.presentation.viewmodel
 
+import me.kavishdevar.librepods.services.LibrePodsService
+import me.kavishdevar.librepods.core.devices.ConnectionState
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -54,6 +61,8 @@ data class AppleUiState(
 
     val appState: AppStateEntity = AppStateEntity(),
     val appSettings: AppSettingsEntity = AppSettingsEntity(),
+
+    val connected: Boolean = true,
 
     val isPremium: Boolean = false,
     val vendorIdHook: Boolean = false,
@@ -93,9 +102,15 @@ class AppleViewModel(
     private val deviceDetails = combine(
         device.state,
         device.settings,
-        device.metadata
-    ) { state, settings, metadata ->
-        Triple(state, settings, metadata)
+        device.metadata,
+        device.connectionState
+    ) { state, settings, metadata, connection ->
+        AppleUiState(
+            state = state,
+            settings = settings,
+            metadata = metadata,
+            connected = connection == ConnectionState.CONNECTED
+        )
     }
 
     private val appData = combine(
@@ -111,11 +126,8 @@ class AppleViewModel(
         billingManager.provider.isPremium,
         _heartRateRange,
         heartRateSamples
-    ) { (state, settings, metadata), (appState, appSettings), isPremium, heartRateRange, heartRateSamples ->
-        AppleUiState(
-            state = state,
-            settings = settings,
-            metadata = metadata,
+    ) { details, (appState, appSettings), isPremium, heartRateRange, heartRateSamples ->
+        details.copy(
             isPremium = isPremium,
             vendorIdHook = XposedRemotePrefProvider.create().getBoolean(
                 "vendor_id_hook",
@@ -133,13 +145,39 @@ class AppleViewModel(
             state = device.state.value,
             settings = device.settings.value,
             metadata = device.metadata.value,
+            connected = device.connectionState.value == ConnectionState.CONNECTED,
             isPremium = billingManager.provider.isPremium.value,
             vendorIdHook = XposedRemotePrefProvider.create()
                 .getBoolean("vendor_id_hook", false)
         )
     )
 
-    fun disconnect() = device.disconnect()
+    val macAddress get() = device.macAddress
+
+    /** What the phone plays to these AirPods through, or null while they aren't connected. */
+    fun audioOutput() = LibrePodsService.instance.value?.findAudioOutput(device)
+
+    /** How strongly the AirPods were last heard, if within the last seconds. */
+    val signal: Flow<Int?> = flow {
+        while (true) {
+            val sighting = LibrePodsService.instance.value?.sightings?.value?.get(device.macAddress)
+            emit(sighting?.takeIf { SystemClock.elapsedRealtime() - it.at < 6_000 }?.rssi)
+            delay(500.milliseconds)
+        }
+    }
+
+    fun connect() {
+        LibrePodsService.instance.value?.connect(device)
+    }
+
+    fun linkCompanion() {
+        LibrePodsService.instance.value?.linkCompanion(device)
+    }
+
+    fun disconnect() {
+        viewModelScope.launch(Dispatchers.IO) { device.disconnect() }
+    }
+
     fun recordings(): List<Recording> = recordingRepository.recordings()
 
     fun setControlCommand(identifier: ControlCommandIdentifier, value: ByteArray): Boolean =

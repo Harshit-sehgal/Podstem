@@ -86,6 +86,7 @@ class IslandWindow(
     private var otherDeviceName by mutableStateOf(null as String?)
 
     private var showOffListeningMode by mutableStateOf(false)
+    private var showAdaptive by mutableStateOf(true)
     private var noiseControlModeValue by mutableIntStateOf(4)
     private var adaptiveStrength by mutableIntStateOf(30)
 
@@ -182,6 +183,7 @@ class IslandWindow(
         openApp: () -> Unit = this.openApp,
 
         showOffListeningMode: Boolean = this.showOffListeningMode,
+        showAdaptive: Boolean = this.showAdaptive,
         noiseControlModeValue: Int = this.noiseControlModeValue,
         onNoiseControlModeChanged: (Int) -> Unit = this.onNoiseControlModeChanged,
         adaptiveStrength: Int = this.adaptiveStrength,
@@ -193,7 +195,7 @@ class IslandWindow(
         if (Looper.myLooper() != Looper.getMainLooper()) {
             Handler(Looper.getMainLooper()).post {
                 show(name, batteryLevel, type, reversed, otherDeviceName, onReverseAction,
-                    openApp, showOffListeningMode, noiseControlModeValue, onNoiseControlModeChanged,
+                    openApp, showOffListeningMode, showAdaptive, noiseControlModeValue, onNoiseControlModeChanged,
                     adaptiveStrength, onAdaptiveStrengthChanged, forcedState, keepOpen)
             }
             return
@@ -211,6 +213,7 @@ class IslandWindow(
         this.openApp = openApp
 
         this.showOffListeningMode = showOffListeningMode
+        this.showAdaptive = showAdaptive
         this.noiseControlModeValue = noiseControlModeValue
         this.adaptiveStrength = adaptiveStrength
 
@@ -334,6 +337,7 @@ class IslandWindow(
                         resetTimer = { resetTimer() },
 
                         showOffListeningMode = showOffListeningMode,
+                        showAdaptive = showAdaptive,
                         noiseControlModeValue = noiseControlModeValue,
                         onNoiseControlModeChanged = this@IslandWindow.onNoiseControlModeChanged,
                         adaptiveStrength = this@IslandWindow.adaptiveStrength,
@@ -350,7 +354,8 @@ class IslandWindow(
         autoCloseRunnable = Runnable {
             if (appSettings.islandSettings.keepCompactVisible) {
                 islandState = IslandState.COMPACT
-                updateWindowParams(islandState)
+                // after the island shrank, or the smaller window would cut it off
+                Handler(Looper.getMainLooper()).postDelayed({ updateWindowParams(islandState) }, 600)
             } else {
                 close()
             }
@@ -365,8 +370,8 @@ class IslandWindow(
         }
 
         autoCloseRunnable?.let { autoCloseHandler?.removeCallbacks(it) }
+        // the window keeps its size until it is removed, or it would cut off the shrinking island
         islandState = IslandState.CLOSE
-        updateWindowParams(islandState)
     }
 
     private fun cleanupAndRemoveView() {

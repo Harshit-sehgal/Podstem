@@ -70,7 +70,7 @@ fun StyledInputField(
                 lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .focusRequester(focusRequester)
             )
         }
 

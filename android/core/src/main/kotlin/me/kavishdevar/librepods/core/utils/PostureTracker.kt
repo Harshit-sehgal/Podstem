@@ -14,15 +14,23 @@ object PostureTracker {
     private val _neckPosture = MutableStateFlow(NeckPosture(0f, 0f, 0f, false))
     val neckPosture = _neckPosture.asStateFlow()
 
-    fun calibrateUpright(report: AppleMotionReport) {
+    @Volatile
+    var slouchThresholdDeg = 20
+
+    /** Takes the current head position as upright and returns its pitch, to be stored. */
+    fun calibrateUpright(report: AppleMotionReport): Float {
         val (pitch, roll) = computeAbsoluteGravityAngles(report.filteredAcceleration)
         neutralPitchDeg = pitch
         neutralRollDeg = roll
+        return pitch
+    }
+
+    fun restoreUpright(pitchDeg: Float) {
+        neutralPitchDeg = pitchDeg
     }
 
     fun evaluatePosture(
-        report: AppleMotionReport,
-        slouchThresholdDeg: Int = 20
+        report: AppleMotionReport
     ) {
         val (absPitch, absRoll) = computeAbsoluteGravityAngles(report.filteredAcceleration)
         val flexion = absPitch - neutralPitchDeg

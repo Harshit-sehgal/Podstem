@@ -25,6 +25,10 @@ import me.kavishdevar.librepods.core.data.StemAction
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.styledListItem
 
+// anything else a stem can do is never offered for press and hold
+private fun pressAndHoldLabel(action: StemAction) =
+    if (action == StemAction.DIGITAL_ASSISTANT) R.string.digital_assistant else R.string.listening_mode
+
 @Composable
 fun PressAndHoldSettings(
     leftAction: StemAction,
@@ -32,29 +36,17 @@ fun PressAndHoldSettings(
     navigateToLeftLongPress: () -> Unit,
     navigateToRightLongPress: () -> Unit
 ) {
-    val leftActionText = when (leftAction) {
-        StemAction.CYCLE_listening_mode_MODES -> stringResource(R.string.listening_mode)
-        StemAction.DIGITAL_ASSISTANT -> "Digital Assistant"
-        else -> "INVALID!!"
-    }
-
-    val rightActionText = when (rightAction) {
-        StemAction.CYCLE_listening_mode_MODES -> stringResource(R.string.listening_mode)
-        StemAction.DIGITAL_ASSISTANT -> "Digital Assistant"
-        else -> "INVALID!!"
-    }
-
     StyledList(
         title = stringResource(R.string.press_and_hold_airpods)
     ) {
         styledListItem(
             contentText = stringResource(R.string.left),
-            supportingText = leftActionText,
+            supportingText = stringResource(pressAndHoldLabel(leftAction)),
             onClick = navigateToLeftLongPress
         )
         styledListItem(
             contentText = stringResource(R.string.right),
-            supportingText = rightActionText,
+            supportingText = stringResource(pressAndHoldLabel(rightAction)),
             onClick = navigateToRightLongPress,
         )
     }

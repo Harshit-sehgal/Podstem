@@ -11,7 +11,7 @@ data class CustomEqPacket(
     override val type: AACPPacketType = AACPPacketType.MESSAGE
     override val service: Byte = 0x04
 
-    override val opcode = MessageOpcode.CONTROL_COMMAND
+    override val opcode = MessageOpcode.CUSTOM_EQ
 
     override val payload: ByteArray = customEq.toAACPPayload()
 

@@ -1,13 +1,17 @@
 package me.kavishdevar.librepods.data.app
 
+import android.content.res.Resources
 import kotlinx.serialization.Serializable
 
+internal val screen get() = Resources.getSystem().displayMetrics
+
+/** Sizes are in pixels, as set with the sliders. The defaults suit any screen density. */
 @Serializable
 data class ProximityCardSettings(
-    val width: Float = 1000f,
-    val height: Float = 800f,
+    val width: Float = minOf(380 * screen.density, screen.widthPixels * 0.93f),
+    val height: Float = minOf(370 * screen.density, screen.heightPixels / 2f),
 
-    val borderRadius: Float = 78f,
+    val borderRadius: Float = 30 * screen.density,
     val borderWidth: Float = 0f,
 
     val backgroundColor: OverlayBackgroundColor = OverlayBackgroundColor.Default(OverlayType.ProximityCard),

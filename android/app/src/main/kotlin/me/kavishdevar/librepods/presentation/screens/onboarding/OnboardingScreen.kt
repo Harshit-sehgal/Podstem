@@ -191,7 +191,9 @@ fun OnboardingScreen(
                                 NotSupportedPage(
                                     bypassCompatibilityCheck = {
                                         bypassDeviceCheck(sharedPreferences)
-                                    }
+                                        animationScope.launch { state.animateScrollToItem(3) }
+                                    },
+                                    onForward = { animationScope.launch { state.animateScrollToItem(3) } }
                                 )
                             }
                             3 -> {

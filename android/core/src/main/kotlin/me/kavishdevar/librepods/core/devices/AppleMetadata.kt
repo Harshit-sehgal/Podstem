@@ -25,6 +25,10 @@ data class AppleMetadata(
 
     val color: DeviceColor = DeviceColor.Unknown
 ): DeviceMetadata {
+    /** The leading digit of the build, e.g. 8 for firmware 8A358; null until the AirPods told us. */
+    val firmwareMajor: Int?
+        get() = version3.firstOrNull()?.digitToIntOrNull()
+
     override val iconName: String
         get() = AirPodsSpecs.getSpec(model).genericIconName
 }

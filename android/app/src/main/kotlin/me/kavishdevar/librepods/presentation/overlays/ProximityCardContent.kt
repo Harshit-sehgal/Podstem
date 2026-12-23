@@ -99,7 +99,8 @@ fun ProximityCardContent(
     cardState: ProximityCardState,
     onConnect: () -> Unit,
     onClosed: () -> Unit,
-    airPodsConnected: Boolean = false
+    airPodsConnected: Boolean = false,
+    connecting: Boolean = false
 ) {
     val visibilityState = remember {
         MutableTransitionState(false)
@@ -237,7 +238,7 @@ fun ProximityCardContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(28.dp),
+                        .padding(horizontal = 16.dp, vertical = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -247,7 +248,7 @@ fun ProximityCardContent(
                         color = textColor,
                         maxLines = 2,
                         softWrap = true,
-                        modifier = Modifier.padding(horizontal = 32.dp),
+                        modifier = Modifier.padding(horizontal = 44.dp),
                         textAlign = TextAlign.Center
                     )
 
@@ -275,14 +276,14 @@ fun ProximityCardContent(
 
                     AnimatedVisibility(settings.showConnectButton && !airPodsConnected) {
                         StyledButton(
-                            onClick = onConnect,
+                            onClick = { if (!connecting) onConnect() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
                             materialButtonStyle = MaterialButtonStyle.Outlined
                         ) {
                             Text(
-                                text = stringResource(R.string.connect),
+                                text = stringResource(if (connecting) R.string.connecting else R.string.connect),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = textColor
                             )

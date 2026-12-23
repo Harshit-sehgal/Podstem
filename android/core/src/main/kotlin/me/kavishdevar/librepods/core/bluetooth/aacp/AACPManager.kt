@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketType
@@ -115,11 +116,21 @@ class AACPManager(private val device: AppleDevice) {
         }
 
         socket?.let { socket ->
+            // connect() has no timeout of its own and can wait forever for a peer that went quiet
+            val watchdog = CoroutineScope(Dispatchers.IO).launch {
+                delay(20.seconds)
+                Log.w(TAG, "gave up connecting")
+                try { socket.close() } catch (_: IOException) {}
+            }
             try {
                 Log.i(TAG, "connecting...")
                 socket.connect()
+                watchdog.cancel()
             } catch (e: Exception) {
+                watchdog.cancel()
                 Log.e(TAG, "failed to connect", e)
+                try { socket.close() } catch (_: IOException) {}
+                this.socket = null
                 return false
             }
 
@@ -176,6 +187,8 @@ class AACPManager(private val device: AppleDevice) {
                 } finally {
                     Log.i(TAG, "stopped reading data")
                 }
+                // disconnect() cancels this job, so still being active means the channel died under us
+                if (isActive) device.onChannelLost()
             }
         } ?: run {
             Log.e(TAG, "socket is null after creation")
@@ -184,6 +197,7 @@ class AACPManager(private val device: AppleDevice) {
     }
 
     fun sendRawPacket(data: ByteArray): Boolean {
+        if (data.size < 6) return false
         val packet = AACPPacket.createUnknownPacket(
             opcode = MessageOpcode.fromByte(data[4]),
             payload = data.copyOfRange(6, data.size),
@@ -208,7 +222,7 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
 
@@ -249,7 +263,7 @@ class AACPManager(private val device: AppleDevice) {
                 device.updateState {
                     it.copy(
                         primaryComponent = packet.primary,
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -262,8 +276,8 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        capabilities = parseCapabilitiesResponse(packet.rawPacket),
-                        aacpPackets = it.aacpPackets + packet
+                        capabilities = parseCapabilities(payload),
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -299,7 +313,7 @@ class AACPManager(private val device: AppleDevice) {
 
                     state.copy(
                         battery = merged,
-                        aacpPackets = state.aacpPackets + batteryPacket
+                        aacpPackets = state.aacpPackets log batteryPacket
                     )
                 }
             }
@@ -330,7 +344,7 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + controlCommandPacket
+                        aacpPackets = it.aacpPackets log controlCommandPacket
                     )
                 }
             }
@@ -341,7 +355,7 @@ class AACPManager(private val device: AppleDevice) {
                 device.updateState {
                     it.copy(
                         componentState = earDetectionResponsePacket.componentStates,
-                        aacpPackets = it.aacpPackets + earDetectionResponsePacket
+                        aacpPackets = it.aacpPackets log earDetectionResponsePacket
                     )
                 }
             }
@@ -355,7 +369,7 @@ class AACPManager(private val device: AppleDevice) {
                 device.updateState {
                     it.copy(
                         conversationAwarenessState = payload.getOrElse(3, {0}).toInt(),
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -380,7 +394,7 @@ class AACPManager(private val device: AppleDevice) {
 
 //                device.updateState {
 //                    it.copy(
-//                        aacpPackets = it.aacpPackets + packet
+//                        aacpPackets = it.aacpPackets log packet
 //                    )
 //                }
             }
@@ -394,7 +408,7 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -413,7 +427,7 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -425,7 +439,7 @@ class AACPManager(private val device: AppleDevice) {
                     device.updateState {
                         it.copy(
                             audioSource = packet.audioSource,
-                            aacpPackets = it.aacpPackets + packet
+                            aacpPackets = it.aacpPackets log packet
                         )
                     }
                 } catch (e: Exception) {
@@ -440,7 +454,7 @@ class AACPManager(private val device: AppleDevice) {
                     device.updateState {
                         it.copy (
                             connectedDevices = packet.connectedDevices,
-                            aacpPackets = it.aacpPackets + packet
+                            aacpPackets = it.aacpPackets log packet
                         )
                     }
                 } catch (e: Exception) {
@@ -449,6 +463,10 @@ class AACPManager(private val device: AppleDevice) {
             }
 
             MessageOpcode.SMART_ROUTING_RESPONSE -> {
+                if (packet.size < 12) {
+                    Log.w(TAG, "smart routing response too short: ${packet.toHexString()}")
+                    return
+                }
                 val packetString = packet.decodeToString()
                 val sender =
                     packet.sliceArray(6..11).reversedArray().joinToString(":") { "%02X".format(it) }
@@ -499,7 +517,7 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -547,7 +565,7 @@ class AACPManager(private val device: AppleDevice) {
                         headphoneAccommodation = eqData,
                         headphoneAccommodationEnabledForMedia = eqOnMedia,
                         headphoneAccommodationEnabledForPhone = eqOnPhone,
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
             }
@@ -557,10 +575,11 @@ class AACPManager(private val device: AppleDevice) {
 
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + informationPacket
+                        aacpPackets = it.aacpPackets log informationPacket
                     )
                 }
-                device.updateMetadata { informationPacket.metadata }
+                // the packet doesn't carry the color, that comes from the BLE advert
+                device.updateMetadata { informationPacket.metadata.copy(color = it.color) }
             }
 
             MessageOpcode.CUSTOM_EQ -> {
@@ -572,7 +591,7 @@ class AACPManager(private val device: AppleDevice) {
                     device.updateState {
                         it.copy(
                             customEq = customEq,
-                            aacpPackets = it.aacpPackets + customEqPacket
+                            aacpPackets = it.aacpPackets log customEqPacket
                         )
                     }
                 } catch (e: Exception) {
@@ -598,7 +617,7 @@ class AACPManager(private val device: AppleDevice) {
                     Log.i(TAG, "Received MAC address packet: $macAddress, extra1: ${extra1.toHexString()}, extra2: ${extra2.toHexString()}")
                     device.updateState {
                         it.copy(
-                            aacpPackets = it.aacpPackets + AACPPacket.createUnknownPacket(
+                            aacpPackets = it.aacpPackets log AACPPacket.createUnknownPacket(
                                 opcode = MessageOpcode.MAC_ADDRESS,
                                 payload = packet.copyOfRange(6, packet.size)
                             )
@@ -616,7 +635,7 @@ class AACPManager(private val device: AppleDevice) {
                 )
                 device.updateState {
                     it.copy(
-                        aacpPackets = it.aacpPackets + packet
+                        aacpPackets = it.aacpPackets log packet
                     )
                 }
                 Log.d(TAG, "Unhandled messageOpcode received: 0x${opcode.toHexString()}")
@@ -692,17 +711,7 @@ class AACPManager(private val device: AppleDevice) {
 
     fun setSensorServiceReportInterval(sensorServiceType: SensorServiceType, interval: Duration): Boolean = rtBuddyManager.setSensorServiceReportInterval(sensorServiceType, interval)
 
-    fun sendRename(name: String): Boolean {
-        val packet = RenamePacket.create(name)
-
-        device.updateMetadata {
-            it.copy(
-                name = name
-            )
-        }
-
-        return sendPacket(packet)
-    }
+    fun sendRename(name: String): Boolean = sendPacket(RenamePacket.create(name))
 
     fun sendMediaInformationNewDevice(selfMacAddress: String, targetMacAddress: String): Boolean {
         if (selfMacAddress.length != 17 || !selfMacAddress.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")) || targetMacAddress.length != 17 || !targetMacAddress.matches(
@@ -1118,50 +1127,6 @@ class AACPManager(private val device: AppleDevice) {
         return sendPacket(packet)
     }
 
-    fun parseCapabilitiesResponse(packet: ByteArray): Set<CapabilityEntry> {
-        require(packet.size >= 7) { "Packet too short" }
-        require(packet[4] == MessageOpcode.CAPABILITIES.value) {
-            "Not a capabilities packet"
-        }
-
-        var offset = 6
-        val capabilityCount = packet[offset++].toInt() and 0xFF
-
-        val capabilities = mutableSetOf<CapabilityEntry>()
-
-        repeat(capabilityCount) {
-            if (offset >= packet.size) {
-                throw IllegalArgumentException("Unexpected end of packet")
-            }
-
-            val capabilityId = packet[offset++]
-            val capability = Capability.fromByte(capabilityId)
-                ?: throw IllegalArgumentException(
-                    "Unknown capability 0x%02X".format(capabilityId.toInt() and 0xFF)
-                )
-
-            if (offset + capability.valueSize > packet.size) {
-                throw IllegalArgumentException("Truncated packet")
-            }
-
-            capabilities += CapabilityEntry(
-                capability,
-                packet.copyOfRange(offset, offset + capability.valueSize)
-            )
-
-            offset += capability.valueSize
-        }
-
-        for (capability in capabilities) {
-            Log.d(
-                TAG,
-                "Capability: ${capability.capability.name} - ${capability.value.joinToString(" ")}"
-            )
-        }
-
-        return capabilities
-    }
-
     private fun handleSensorData(data: SensorDataWX) {
         if (data.hasCommand()) {
             when (data.command.service) {
@@ -1238,4 +1203,30 @@ class AACPManager(private val device: AppleDevice) {
             }
         }
     }
+}
+
+private const val MAX_LOGGED_PACKETS = 500
+
+/** Appends to the packet log the debug screen shows, dropping the oldest entries. */
+private infix fun List<AACPPacket>.log(packet: AACPPacket): List<AACPPacket> =
+    (if (size >= MAX_LOGGED_PACKETS) subList(size - MAX_LOGGED_PACKETS + 1, size).toList() else this) + packet
+
+/**
+ * Entries are an ID followed by a value whose length only depends on the ID, so parsing has to stop
+ * at the first ID we don't know. Everything before it is still good.
+ */
+fun parseCapabilities(payload: ByteArray): Set<CapabilityEntry> {
+    val capabilities = mutableSetOf<CapabilityEntry>()
+    var offset = 1
+    repeat(payload.firstOrNull()?.toInt()?.and(0xFF) ?: 0) {
+        val capability = payload.getOrNull(offset)?.let { Capability.fromByte(it) }
+        if (capability == null || offset + 1 + capability.valueSize > payload.size) {
+            Log.w("AACPManager", "capability list not understood from byte $offset: ${payload.toHexString()}")
+            return capabilities
+        }
+        offset++
+        capabilities += CapabilityEntry(capability, payload.copyOfRange(offset, offset + capability.valueSize))
+        offset += capability.valueSize
+    }
+    return capabilities
 }

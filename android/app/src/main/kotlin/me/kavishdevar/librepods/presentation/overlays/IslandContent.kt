@@ -90,6 +90,7 @@ fun IslandContent(
     resetTimer: () -> Unit = {},
 
     showOffListeningMode: Boolean,
+    showAdaptive: Boolean = true,
     noiseControlModeValue: Int,
     onNoiseControlModeChanged: (Int) -> Unit,
     adaptiveStrength: Int = 0,
@@ -206,10 +207,13 @@ fun IslandContent(
         }
     }
 
-    val listeningModeControlHeight = with(density) { if (islandSettings.showListeningModeControl) 72.dp.toPx() else 0f }
+    // 0: these AirPods have no listening modes, or they can't be changed from this phone
+    val showListeningModes = islandSettings.showListeningModeControl && noiseControlModeValue > 0
+    val listeningModeControlHeight = with(density) { if (showListeningModes) 72.dp.toPx() else 0f }
 
-    val bottomAlign = islandSettings.expandedHeight - listeningModeControlHeight > 280f &&
-        islandSettings.offsetY < 150f
+    val bottomAlign = with(density) {
+        islandSettings.expandedHeight - listeningModeControlHeight > 107.dp.toPx() && islandSettings.offsetY < 57.dp.toPx()
+    }
 
     val animationCoroutineScope = rememberCoroutineScope()
 
@@ -440,7 +444,7 @@ fun IslandContent(
             }
 
             AnimatedVisibility(
-                visible = islandSettings.showListeningModeControl && islandState == IslandState.EXPANDED,
+                visible = showListeningModes && islandState == IslandState.EXPANDED,
                 enter = fadeIn(animationSpec = tween(180, delayMillis = 80)),
                 exit = fadeOut(animationSpec = tween(100)),
                 modifier = Modifier
@@ -455,6 +459,7 @@ fun IslandContent(
                     NoiseControlSettings(
                         modifier = Modifier.fillMaxHeight(),
                         showOffListeningMode = showOffListeningMode,
+                        showAdaptive = showAdaptive,
                         noiseControlModeValue = noiseControlModeValue,
                         onNoiseControlModeChanged = onNoiseControlModeChanged,
                         adaptiveStrength = adaptiveStrength,
@@ -486,7 +491,7 @@ fun IslandContentPreview(){
         resetTimer = {},
 
         showOffListeningMode = false,
-        noiseControlModeValue = 0,
+        noiseControlModeValue = 2,
         onNoiseControlModeChanged = {},
         adaptiveStrength = 0,
         onAdaptiveStrengthChanged = {}

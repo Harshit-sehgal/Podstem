@@ -18,6 +18,9 @@
 
 package me.kavishdevar.librepods.presentation.screens.apple
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -132,32 +135,37 @@ fun EqualizerScreen(
             val height = 200.dp
             val maxOffset = with(LocalDensity.current) { height.toPx() } / 2
 
-            val offsets = remember(state.customEq) {
-                listOf(
-                    mutableFloatStateOf(lerp(maxOffset, -maxOffset, customEq.low.toFloat() / 100)),
-                    mutableFloatStateOf(lerp(maxOffset, -maxOffset, customEq.mid.toFloat() / 100)),
-                    mutableFloatStateOf(lerp(maxOffset, -maxOffset, customEq.high.toFloat() / 100))
-                )
+            fun offset(value: Int) = lerp(maxOffset, -maxOffset, value.toFloat() / 100)
+            fun value(offset: Float) = 100 - ((offset / (2 * maxOffset) + 0.5f) * 100).roundToInt()
+
+            val offsets = remember {
+                listOf(customEq.low, customEq.mid, customEq.high).map { mutableFloatStateOf(offset(it)) }
+            }
+            // what the AirPods last reported or were sent, so that the echo of a change neither
+            // resets the handle being dragged nor is written back
+            val synced = remember { mutableListOf(customEq.low, customEq.mid, customEq.high) }
+            var sentAt by remember { mutableLongStateOf(0L) }
+
+            LaunchedEffect(customEq) {
+                val reported = listOf(customEq.low, customEq.mid, customEq.high)
+                // right after a change this can be the echo of an earlier step of the same drag
+                if (reported != synced && SystemClock.elapsedRealtime() - sentAt > 1_000) {
+                    reported.forEachIndexed { index, value ->
+                        synced[index] = value
+                        offsets[index].floatValue = offset(value)
+                    }
+                }
             }
 
-            LaunchedEffect(offsets) {
-                snapshotFlow {
-                    Triple(
-                        offsets[0].floatValue,
-                        offsets[1].floatValue,
-                        offsets[2].floatValue
-                    )
-                }
+            LaunchedEffect(Unit) {
+                snapshotFlow { offsets.map { value(it.floatValue) } }
                     .debounce(100.milliseconds) // nice, should've been using this since the very beginning
-                    .collect { (lowF, midF, highF) ->
-                        val low =
-                            100 - ((lowF / (2 * maxOffset) + 0.5f) * 100).roundToInt()
-                        val mid =
-                            100 - ((midF / (2 * maxOffset) + 0.5f) * 100).roundToInt()
-                        val high =
-                            100 - ((highF / (2 * maxOffset) + 0.5f) * 100).roundToInt()
-
-                        setCustomEq(low, mid, high)
+                    .collect { values ->
+                        if (values != synced) {
+                            sentAt = SystemClock.elapsedRealtime()
+                            values.forEachIndexed { index, value -> synced[index] = value }
+                            setCustomEq(values[0], values[1], values[2])
+                        }
                     }
             }
 
@@ -245,82 +253,6 @@ fun EqualizerCard(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp))
     ) {
         Spacer(modifier = Modifier.height(42.dp))
-        //                Row(
-        //                    modifier = Modifier
-        //                        .fillMaxWidth()
-        //                        .padding(18.dp),
-        //                    verticalAlignment = Alignment.CenterVertically,
-        //                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-        //                ) {
-        //                    Box(
-        //                        modifier = Modifier
-        //                            .size(64.dp)
-        //                            .background(if (isSystemInDarkTheme()) Color.DarkGray else Color.LightGray, RoundedCornerShape(12.dp))
-        //                    )
-        //                    Column(
-        //                        modifier = Modifier
-        //                            .weight(1f),
-        //                        verticalArrangement = Arrangement.Center
-        //                    ) {
-        //                        Text(
-        //                            text = "Written into Changes",
-        //                            style = TextStyle(
-        //                                fontSize = 16.sp,
-        //                                fontFamily = FontFamily(Font(R.font.sf_pro)),
-        //                                fontWeight = FontWeight.Bold,
-        //                                color = if (isSystemInDarkTheme()) Color.White else Color.Black
-        //                            )
-        //                        )
-        //                        Spacer(modifier = Modifier.height(4.dp))
-        //                        Text(
-        //                            text = "Avalon Emerson",
-        //                            style = TextStyle(
-        //                                fontSize = 14.sp,
-        //                                fontFamily = FontFamily(Font(R.font.sf_pro)),
-        //                                fontWeight = FontWeight.Normal,
-        //                                color = if (isSystemInDarkTheme()) Color.White else Color.Black
-        //                            )
-        //                        )
-        //                    }
-        //                    val paused = remember { mutableStateOf(false) }
-        //                    Box(
-        //                        modifier = Modifier
-        //                            .size(48.dp)
-        //                            .background(Color(0x600091FF), CircleShape)
-        //                            .clickable(
-        //                                interactionSource = remember { MutableInteractionSource() },
-        //                                indication = null,
-        //                            ) {
-        //                                paused.value = !paused.value
-        //                            },
-        //                        contentAlignment = Alignment.Center
-        //                    ) {
-        //                        Crossfade(
-        //                            targetState = paused.value,
-        //                            label = "media_icon"
-        //                        ) { p ->
-        //                            Text(
-        //                                text = if (p) "􀊄" else "􀊆",
-        //                                style = TextStyle(
-        //                                    fontSize = 24.sp,
-        //                                    fontFamily = FontFamily(Font(R.font.sf_pro)),
-        //                                    fontWeight = FontWeight.Normal,
-        //                                    color = Color(0xFF0091FF),
-        //                                    textAlign = TextAlign.Center
-        //                                )
-        //                            )
-        //                        }
-        //                    }
-        //                }
-        //
-        //                HorizontalDivider(
-        //                    thickness = 1.dp,
-        //                    color = Color(0x40888888),
-        //                    modifier = Modifier
-        //                        .padding(horizontal = 20.dp)
-        //                        .padding(bottom = 16.dp)
-        //                )
-
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {

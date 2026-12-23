@@ -111,6 +111,7 @@ import kotlin.time.Duration.Companion.milliseconds
 fun NoiseControlSettings(
     modifier: Modifier = Modifier,
     showOffListeningMode: Boolean,
+    showAdaptive: Boolean = true,
     noiseControlModeValue: Int,
     onNoiseControlModeChanged: (Int) -> Unit,
     adaptiveStrength: Int = 0,
@@ -119,7 +120,8 @@ fun NoiseControlSettings(
 ) {
     val design = LocalDesign.current
 
-    when (design.system) {
+    // the Apple slider is built around its Adaptive segment, so models without it get the plain buttons
+    when (if (showAdaptive) design.system else DesignSystem.Material) {
         DesignSystem.Material -> {
             val options = buildList {
                 if (showOffListeningMode) {
@@ -139,13 +141,15 @@ fun NoiseControlSettings(
                         R.drawable.ic_transparency
                     )
                 )
-                add(
-                    Triple(
-                        NoiseControlMode.ADAPTIVE,
-                        R.string.adaptive,
-                        R.drawable.ic_adaptive
+                if (showAdaptive) {
+                    add(
+                        Triple(
+                            NoiseControlMode.ADAPTIVE,
+                            R.string.adaptive,
+                            R.drawable.ic_adaptive
+                        )
                     )
-                )
+                }
                 add(
                     Triple(
                         NoiseControlMode.NOISE_CANCELLATION,
@@ -195,7 +199,7 @@ fun NoiseControlSettings(
                             ) {
                                 Icon(
                                     bitmap = ImageBitmap.imageResource(iconRes),
-                                    contentDescription = null,
+                                    contentDescription = if (showLabels) null else stringResource(labelRes),
                                     modifier = Modifier.size(42.dp),
                                     tint = if (selectedMode == mode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )

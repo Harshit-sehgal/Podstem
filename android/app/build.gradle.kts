@@ -77,7 +77,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "me.kavishdevar.librepods"
+        applicationId = "app.budbridge"
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
@@ -94,9 +94,9 @@ android {
                     arguments += "-DCMAKE_BUILD_TYPE=Release"
                 }
             }
-            if (releaseSigningAvailable) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            // without a key of your own the build is signed with this machine's debug key: fine to
+            // install yourself, not to publish
+            signingConfig = signingConfigs.getByName(if (releaseSigningAvailable) "release" else "debug")
             defaultConfig {
                 minSdk = 33
             }
@@ -140,6 +140,9 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
         }
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
     lint {
         checkDependencies = false
@@ -198,6 +201,7 @@ dependencies {
 //    compileOnly(files("../../../framework-classes.jar"))
     implementation(libs.androidx.healthconnect.client)
     implementation(libs.materialKolor.material3)
+    testImplementation(libs.kotlin.test.junit)
 }
 
 aboutLibraries {

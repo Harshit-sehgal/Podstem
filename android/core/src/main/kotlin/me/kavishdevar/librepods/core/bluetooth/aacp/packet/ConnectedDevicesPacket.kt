@@ -23,7 +23,7 @@ data class ConnectedDevicesPacket(
         fun parse(
             packet: ByteArray,
         ): ConnectedDevicesPacket {
-            if (packet.size < 8) {
+            if (packet.size < 9) {
                 throw IllegalArgumentException("Data array too short to parse Connected Devices Response")
             }
 

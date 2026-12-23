@@ -18,6 +18,9 @@
 
 package me.kavishdevar.librepods.presentation.screens.apple
 
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -209,12 +212,45 @@ fun HeadTrackingScreen(
                 }
 
                 StyledToggle(
-                    label = "Posture alert",
+                    label = stringResource(R.string.posture_alert),
+                    description = stringResource(R.string.posture_alert_description),
                     checked = settings.postureAlertEnabled,
                     onCheckedChange = { viewModel.setPostureAlertEnabled(it) },
                     enabled = uiState.isPremium || settings.postureAlertEnabled,
                     header = true
                 )
+                if (settings.postureAlertEnabled) {
+                    val report by HeadTracking.motionReport.collectAsState()
+                    val context = LocalContext.current
+                    Spacer(modifier = Modifier.height(16.dp))
+                    StyledSlider(
+                        label = stringResource(R.string.posture_threshold),
+                        value = settings.postureAlertThreshold.toFloat(),
+                        onValueChange = { viewModel.setPostureAlertThreshold(it.roundToInt()) },
+                        valueRange = 10f..45f,
+                        description = stringResource(R.string.posture_threshold_description, settings.postureAlertThreshold),
+                        independent = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StyledButton(
+                        onClick = {
+                            report?.let { motion ->
+                                val pitch = PostureTracker.calibrateUpright(motion)
+                                viewModel.updateSettings { it.copy(postureUprightPitch = pitch) }
+                                Toast.makeText(context, R.string.posture_calibrated, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = report != null,
+                        materialButtonStyle = MaterialButtonStyle.Outlined
+                    ) {
+                        Text(
+                            stringResource(R.string.posture_calibrate),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
                 StyledToggle(
@@ -242,11 +278,13 @@ fun HeadTrackingScreen(
                 }
             }
             val gestureTextValue = stringResource(R.string.shake_your_head_or_nod)
+            val yesText = stringResource(R.string.gesture_yes_detected)
+            val noText = stringResource(R.string.gesture_no_detected)
             StyledButton(
                 onClick = {
                     gestureText = gestureTextValue
                     coroutineScope.launch {
-                        viewModel.detectHeadGestures { gestureText = if (it) "\"Yes\" gesture detected." else "\"No\" gesture detected." }
+                        viewModel.detectHeadGestures { gestureText = if (it) yesText else noText }
                     }
                 },
                 backdrop = backdrop,
@@ -296,23 +334,6 @@ fun HeadTrackingScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                StyledButton(
-                    onClick = {
-                        HeadTracking.motionReport.value?.let{
-                            PostureTracker.calibrateUpright(it)
-                        }
-                    },
-                    materialButtonStyle = MaterialButtonStyle.Outlined,
-                ) {
-                    Text(
-                        text = "recal upright posture",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 

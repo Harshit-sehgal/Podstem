@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- alerts -->
+    <string name="alerts">Alerts</string>
+    <string name="alert_low_battery">%1$s battery low: %2$d%%</string>
+    <string name="alert_fully_charged">%1$s fully charged</string>
+    <string name="alert_posture">You have been looking down for a while. Sit up straight.</string>
+    <string name="alert_left_behind">Your AirPods may have been left behind. Tap to see where they were last connected.</string>
+    <string name="battery_headset">Battery</string>
+    <string name="alerts_and_announcements">Notifications</string>
+    <string name="alert_low_battery_setting">Low battery</string>
+    <string name="alert_low_battery_setting_description">At 20% and again at 10%, for each AirPod and the case.</string>
+    <string name="alert_fully_charged_setting">Fully charged</string>
+    <string name="alert_left_behind_setting">Left behind</string>
+    <string name="alert_left_behind_setting_description">When AirPods lying outside their case go out of range of your phone. Allow location under Find AirPods to see the place.</string>
+
+    <!-- announcements -->
+    <string name="announce">Announce while wearing AirPods</string>
+    <string name="announce_description">Reads new notifications aloud with your phone\'s text-to-speech voice and lowers what is playing. Silent and muted notifications stay silent.</string>
+    <string name="announce_calls">Calls</string>
+    <string name="announce_messages">Messages</string>
+    <string name="announce_reminders">Reminders and events</string>
+    <string name="announce_allow">Allow notification access</string>
+    <string name="announce_allow_description">Needed for announcements, and to answer calls in apps such as WhatsApp by nodding. Notifications are never stored and never leave your phone.</string>
+    <string name="notification_listener_label">Announcements and call gestures</string>
+
+    <!-- find -->
+    <string name="find_airpods">Find AirPods</string>
+    <string name="find_airpods_summary">Play a sound, follow the signal, or see where they were last connected</string>
+    <string name="find_signal_very_close">Very close</string>
+    <string name="find_signal_near">Nearby</string>
+    <string name="find_signal_far">Far away</string>
+    <string name="find_signal_none">No signal</string>
+    <string name="find_signal_description">Walk around slowly and follow the stronger signal. AirPods send none while their case is closed.</string>
+    <string name="find_play_sound">Play sound</string>
+    <string name="find_play_sound_description">Plays at full volume until you stop it.</string>
+    <string name="find_play_sound_unavailable">Couldn\'t reach the AirPods. They must be in range and outside the case.</string>
+    <string name="find_stop_sound">Stop sound</string>
+    <string name="find_both">Both</string>
+    <string name="find_in_ear_title">AirPods are in your ears</string>
+    <string name="find_in_ear_message">Take them out before playing the sound. If you play it anyway, it uses the current volume.</string>
+    <string name="find_play_anyway">Play anyway</string>
+    <string name="find_last_seen">Last seen</string>
+    <string name="find_last_seen_description">Android has no access to Apple\'s Find My network, so this is where your phone last had the AirPods connected. It stays on your phone.</string>
+    <string name="find_connected_now">Connected now</string>
+    <string name="find_never_seen">Not seen yet</string>
+    <string name="find_place_recorded">Place saved %1$s, accurate to %2$d m</string>
+    <string name="find_open_map">Open in maps</string>
+    <string name="find_no_map_app">No maps app installed</string>
+    <string name="find_remember_place">Remember where I left them</string>
+    <string name="find_remember_place_description">Allow location to save where your AirPods disconnect.</string>
+    <string name="find_background_location">Allow location all the time</string>
+    <string name="find_background_location_description">AirPods usually disconnect while the app is closed. Choose “Allow all the time” to save the place then too.</string>
+
+    <!-- camera remote -->
+    <string name="press_three_times">Press Three Times</string>
+    <string name="camera_remote_description">While a camera app is open, this press on either AirPod takes a photo, or starts and stops a recording. Outside the camera, presses work as usual.</string>
+    <string name="camera_remote_allow">Turn on the accessibility service</string>
+    <string name="camera_remote_allow_description">Needed to notice that a camera app is open and to press its shutter button for you. Nothing on the screen is recorded or stored.</string>
+
+    <!-- conversation awareness -->
+    <string name="conversation_awareness_options">Conversation Awareness options</string>
+    <string name="conversation_volume_start">Volume when a conversation starts</string>
+    <string name="conversation_volume_speaking">Volume while you speak</string>
+    <string name="conversation_volume_description">Media never gets louder than it was before the conversation.</string>
+
+    <!-- posture -->
+    <string name="posture_alert">Posture alert</string>
+    <string name="posture_alert_description">Notifies you after looking down for 30 seconds. Uses more AirPods battery while you wear them.</string>
+    <string name="posture_threshold">Angle</string>
+    <string name="posture_threshold_description">How far you may lean your head forward: %1$d°</string>
+    <string name="posture_calibrate">Set current position as upright</string>
+    <string name="posture_calibrated">Upright position saved</string>
+    <string name="gesture_yes_detected">Nod detected: yes</string>
+    <string name="gesture_no_detected">Head shake detected: no</string>
+
+    <!-- not connected, unsupported phones -->
+    <string name="not_connected_settings_description">Battery, ear detection and finding work now. Connect to change the settings stored on the AirPods. Tap to connect.</string>
+    <string name="no_devices">No AirPods paired</string>
+    <string name="no_devices_description">Hold the button on the back of the case with the lid open until the light flashes white, then tap here to pair them in Bluetooth settings.</string>
+    <string name="bluetooth_permission_missing">Bluetooth permission needed</string>
+    <string name="bluetooth_permission_missing_description">Tap here, open Permissions and allow Nearby devices.</string>
+    <string name="bluetooth_off">Bluetooth is off</string>
+    <string name="bluetooth_off_description">Tap here to turn it on in the settings.</string>
+    <string name="basic_mode_title">Continue with basic features</string>
+    <string name="basic_mode_description">Battery levels, ear detection, popups, alerts, announcements and finding work on every phone. Noise control, press settings and head gestures need one of the versions above, or root.</string>
+    <string name="widget_service_unavailable">The app isn\'t running. Open it once, then add the widget again.</string>
+    <string name="grant_all">Grant all</string>
+    <string name="based_on_librepods">Based on LibrePods</string>
+    <string name="based_on_librepods_description">Free software under the GNU GPL v3. Opens the original project on GitHub.</string>
+    <string name="privacy_overview">Overview</string>
+    <string name="privacy_overview_text">Everything this app reads or stores stays on your phone. It has no internet permission, no account, no analytics and no ads.</string>
+    <string name="privacy_bluetooth_text">Used to find your AirPods, read their battery and sensors, and change their settings. The keys that identify your AirPods are stored on this phone only.</string>
+    <string name="privacy_location">Location (optional)</string>
+    <string name="privacy_location_text">If you allow location, the place where your AirPods last disconnected is saved on this phone so you can open it on a map. Only the latest place is kept. Opening it hands that place to your maps app.</string>
+    <string name="privacy_notifications">Notification access (optional)</string>
+    <string name="privacy_notifications_text">If you turn on spoken notifications, new notifications are read aloud by your phone\'s text-to-speech engine. Their text is not saved.</string>
+    <string name="privacy_accessibility_text">If you turn on the camera remote, the accessibility service checks which app is open and presses the shutter button for you. It does not record or store what is on screen.</string>
+    <string name="privacy_microphone">Recordings and heart rate</string>
+    <string name="privacy_microphone_text">Recordings and heart rate readings are taken only when you start them and are saved on this phone. Heart rate is shared with Health Connect only if you allow it.</string>
+    <string name="privacy_links">Links</string>
+    <string name="privacy_links_text">Links open in your browser. The site you open has its own privacy policy.</string>
+    <string name="no_recordings">Recordings you make appear here.</string>
+    <string name="start_recording">Start Recording</string>
+    <string name="stop_recording">Stop Recording</string>
+    <string name="delete">Delete</string>
+    <string name="delete_recording">Delete recording</string>
+    <string name="delete_recording_description">The audio file is removed from this phone. This can\'t be undone.</string>
+    <string name="battery_widget_label">AirPods battery</string>
+</resources>

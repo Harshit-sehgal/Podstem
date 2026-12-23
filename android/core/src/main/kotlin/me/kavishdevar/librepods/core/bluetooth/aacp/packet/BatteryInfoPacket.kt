@@ -32,17 +32,19 @@ data class BatteryInfoPacket(
             val batteryCount = payload[offset].toInt()
             val batteries = mutableSetOf<Battery>()
             offset += 1
-            for (i in 0 until batteryCount) {
-                val componentByte = payload[offset]
-                val component = BatteryComponent.fromAirPodsByte(componentByte)
-                val levelByte = payload[offset + 2]
-                val level = levelByte.toInt()
-                val statusByte = payload[offset + 3]
-                val status = BatteryStatus.fromAirPodsByte(statusByte)
-
-                Log.i(TAG, "parsed battery#$i: component=${component.name}, level=$level, status=${status.name}")
-
-                batteries.add(Battery(component, level, status, BatterySource.AACP, System.currentTimeMillis()))
+            repeat(batteryCount) {
+                if (offset + 4 > payload.size) return@repeat
+                val level = payload[offset + 2].toInt()
+                // the AirPods send -1 or 127 for a level they don't know
+                if (level in 0..100) {
+                    try {
+                        val component = BatteryComponent.fromAirPodsByte(payload[offset])
+                        val status = BatteryStatus.fromAirPodsByte(payload[offset + 3])
+                        batteries.add(Battery(component, level, status, BatterySource.AACP, System.currentTimeMillis()))
+                    } catch (e: IllegalArgumentException) {
+                        Log.w(TAG, "skipping battery entry: ${e.message}")
+                    }
+                }
                 offset += 5
             }
             Log.i(TAG, "parsed Battery Info: $batteries")

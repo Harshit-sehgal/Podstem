@@ -12,7 +12,7 @@ data class RenamePacket(
 
     override val opcode = MessageOpcode.RENAME
 
-    override val payload: ByteArray = byteArrayOf(0x01, name.length.toByte()) + name.toByteArray() + byteArrayOf(0x00)
+    override val payload: ByteArray = name.toByteArray().let { byteArrayOf(0x01, it.size.toByte(), (it.size shr 8).toByte()) + it }
 
     companion object {
         fun create(

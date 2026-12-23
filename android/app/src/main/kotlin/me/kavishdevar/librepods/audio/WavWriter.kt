@@ -10,6 +10,11 @@ class WavWriter(
     private val bitsPerSample: Int = 16
 ) : AutoCloseable {
 
+    companion object {
+        /** Length in seconds of a file written with the default format. */
+        fun seconds(file: File): Long = (file.length() - 44).coerceAtLeast(0) / (64_000 * 2)
+    }
+
     private val raf = try {
         RandomAccessFile(file, "rw")
     } catch (e: Exception) {

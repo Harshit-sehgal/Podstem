@@ -18,6 +18,7 @@
 
 package me.kavishdevar.librepods.presentation.screens.apple
 
+import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -272,6 +273,7 @@ fun AccessibilitySettingsScreen(
                 snapshotFlow {
                     toneVolumeValue.floatValue
                 }
+                    .drop(1) // opening the screen is not a change
                     .debounce(100.milliseconds)
                     .collect {
                         viewModel.setControlCommand(

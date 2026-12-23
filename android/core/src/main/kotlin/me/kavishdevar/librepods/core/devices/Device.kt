@@ -5,12 +5,14 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Context.RECEIVER_EXPORTED
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.ParcelUuid
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -175,7 +177,21 @@ sealed interface Device<S: DeviceState, T: DeviceSettings, M: DeviceMetadata> {
         }, BluetoothProfile.HEADSET)
     }
 
+    /**
+     * Since Android 17 an app may ask for this once the user linked it with the device (see
+     * CompanionLink in the app). The profile calls below are not public: without a system
+     * permission some phones ignore them.
+     */
     fun connectAudio() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            try {
+                val status = bluetoothDevice.connect()
+                if (status == BluetoothStatusCodes.SUCCESS) return
+                Log.w(TAG, "the device was not connected (status $status), trying its profiles")
+            } catch (e: Exception) {
+                Log.w(TAG, "couldn't connect the device, trying its profiles", e)
+            }
+        }
         connectA2dp()
         connectHeadset()
     }

@@ -147,7 +147,7 @@ class NoiseControlWidgetConfigurationActivity: ComponentActivity() {
                         )
                     } ?: run {
                         Text(
-                            text = "Service not available. Please ensure LibrePods is running and try again.",
+                            text = stringResource(R.string.widget_service_unavailable),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -179,7 +179,7 @@ private fun WidgetDevicePickerContent(
             Spacer(modifier = Modifier.size(topPadding))
             if (devices.isEmpty()) {
                 Text(
-                    text = "No devices found. Please ensure a compatible device is paired with your phone and try again.",
+                    text = stringResource(R.string.no_devices_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -188,7 +188,7 @@ private fun WidgetDevicePickerContent(
                     onClick = onCancelClicked
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = stringResource(android.R.string.cancel),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -232,7 +232,7 @@ private fun WidgetDevicePickerContent(
                     enabled = pickedDevice != null
                 ) {
                     Text(
-                        text = "Done",
+                        text = stringResource(android.R.string.ok),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

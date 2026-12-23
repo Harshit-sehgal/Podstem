@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is a fork of [LibrePods](https://github.com/kavishdevar/librepods). Its Android app is called BudBridge and is described in [android/README.md](/android/README.md). The rest of this page is the original project's.
+
 > [!WARNING]
 > librepods.org is not an official website of the LibrePods project. It inaccurately claims to be the official website of the project by claiming copyrights and using the LibrePods logo in the footer. And at the same time, they say that the project is not affiliated with the LibrePods project or its developers.
 > 

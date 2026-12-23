@@ -18,6 +18,7 @@
 
 package me.kavishdevar.librepods.presentation.screens.apple
 
+import kotlinx.coroutines.flow.drop
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -58,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.debounce
+import me.kavishdevar.librepods.services.listeningModes
+import me.kavishdevar.librepods.services.allowOff
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.bluetooth.att.ATTHandle
@@ -111,9 +114,15 @@ fun AppleSettingsRoute(
     navigateToDebugScreen: () -> Unit,
     navigateToHeartRateScreen: () -> Unit,
     navigateToOverlaySettings: () -> Unit,
-    navigateToProxConnectSettings: () -> Unit
+    navigateToProxConnectSettings: () -> Unit,
+    navigateToFind: () -> Unit,
+    navigateToAlerts: () -> Unit,
+    navigateToCameraRemote: () -> Unit,
+    navigateToConversationAwareness: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(Unit) { viewModel.linkCompanion() }
 
     AppleSettingsScreen(
         uiState = uiState,
@@ -128,6 +137,7 @@ fun AppleSettingsRoute(
         updateSettings = viewModel::updateSettings,
 
 //            onAutomaticConnectionChanged = viewModel::setAutomaticConnectionEnabled,
+        connect = viewModel::connect,
         disconnect = viewModel::disconnect,
 
         navigateBack = navigateBack,
@@ -147,7 +157,11 @@ fun AppleSettingsRoute(
         navigateToHeartRateScreen = navigateToHeartRateScreen,
         navigateToDebugScreen = navigateToDebugScreen,
         navigateToOverlaySettings = navigateToOverlaySettings,
-        navigateToProxConnectSettings = navigateToProxConnectSettings
+        navigateToProxConnectSettings = navigateToProxConnectSettings,
+        navigateToFind = navigateToFind,
+        navigateToAlerts = navigateToAlerts,
+        navigateToCameraRemote = navigateToCameraRemote,
+        navigateToConversationAwareness = navigateToConversationAwareness
     )
 }
 
@@ -168,6 +182,7 @@ fun AppleSettingsScreen(
 //    onAutomaticEarDetectionChanged: (Boolean) -> Unit,
 //    onAutomaticConnectionChanged: (Boolean) -> Unit,
 
+    connect: () -> Unit,
     disconnect: () -> Unit,
 
     navigateBack: (() -> Unit)?,
@@ -187,7 +202,11 @@ fun AppleSettingsScreen(
     navigateToHeartRateScreen: () -> Unit,
     navigateToDebugScreen: () -> Unit,
     navigateToOverlaySettings: () -> Unit,
-    navigateToProxConnectSettings: () -> Unit
+    navigateToProxConnectSettings: () -> Unit,
+    navigateToFind: () -> Unit,
+    navigateToAlerts: () -> Unit,
+    navigateToCameraRemote: () -> Unit,
+    navigateToConversationAwareness: () -> Unit
 ) {
     val state = uiState.state
     val settings = uiState.settings
@@ -260,241 +279,275 @@ fun AppleSettingsScreen(
                 StyledListItem(
                     contentText = stringResource(R.string.name),
                     supportingText = metadata.name,
-                    onClick = navigateToRename,
+                    onClick = navigateToRename.takeIf { uiState.connected },
                 )
             }
 
-            val hasHearingAidCapability = baseCapabilities.contains(BaseCapability.HEARING_AID)
-            val hasPPECapability = baseCapabilities.contains(BaseCapability.PPE)
-
-            if (hasHearingAidCapability || hasPPECapability) {
-                if (hasPPECapability || uiState.vendorIdHook) {
-                    item(key = "spacer_hearing_health") {
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
-                }
-                item(key = "hearing_health") {
-                    HearingHealthSettings(
-                        hasPPECapability = hasPPECapability,
-                        hasHearingAidCapability = hasHearingAidCapability,
-                        vendorIdHook = uiState.vendorIdHook,
-                        navigateToHearingProtection = navigateToHearingProtection,
-                        navigateToHearingAid = navigateToHearingAid
-                    )
-                }
+            item(key = "spacer_find") { Spacer(modifier = Modifier.height(16.dp)) }
+            item(key = "find") {
+                StyledListItem(
+                    contentText = stringResource(R.string.find_airpods),
+                    supportingText = stringResource(R.string.find_airpods_summary),
+                    onClick = navigateToFind,
+                    orientation = StyledListItemOrientation.Vertical
+                )
             }
 
-            if (baseCapabilities.contains(BaseCapability.LISTENING_MODE)) {
-                item(key = "spacer_noise") {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-                item(key = "listening_mode") {
-                    NoiseControlSettings(
-                        modifier = Modifier.height(100.dp),
-                        showOffListeningMode = state.controlStates[ControlCommandIdentifier.ALLOW_OFF_OPTION]?.getOrNull(0)?.toInt() == 1,
-                        noiseControlModeValue = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() ?: 3,
-                        onNoiseControlModeChanged = {
-                            setControlCommandInt(
-                                ControlCommandIdentifier.LISTENING_MODE, it
-                            )
-                        },
-                        adaptiveStrength = state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(0)?.toInt() ?: 50,
-                        onAdaptiveStrengthChanged = {
-                            setControlCommandInt(
-                                ControlCommandIdentifier.AUTO_ANC_STRENGTH, it
-                            )
-                        }
-                    )
-                }
-
-                if (baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO)) {
-                    item(key = "adaptive_strength") {
-                        AnimatedVisibility(
-                            visible = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() == 4 && design.system == DesignSystem.Material,
-                            enter = remember {
-                                fadeIn() + slideInVertically()
-                            },
-                            exit = remember {
-                                fadeOut() + slideOutVertically()
-                            }
-                        ) {
-                            val sliderValue = remember {
-                                mutableFloatStateOf(
-                                    100f - (state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(
-                                        0
-                                    )?.toFloat() ?: 50f)
-                                )
-                            }
-
-                            LaunchedEffect(sliderValue) {
-                                snapshotFlow { sliderValue.floatValue }
-                                    .debounce(100.milliseconds)
-                                    .collect { value ->
-                                        setControlCommandInt(
-                                            ControlCommandIdentifier.AUTO_ANC_STRENGTH,
-                                            (100 - value).toInt()
-                                        )
-                                    }
-                            }
-
-                            StyledSlider(
-                                value = sliderValue.floatValue,
-                                onValueChange = { sliderValue.floatValue = it },
-                                valueRange = 0f..100f,
-                                snapPoints = listOf(0f, 50f, 100f),
-                                startImageVector = LocalIcons.current.SpeakerMin,
-                                endImageVector = LocalIcons.current.SpeakerMax,
-                                independent = true,
-                                description = stringResource(R.string.adaptive_audio_description),
-                                enabled = uiState.isPremium
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-                        }
-                    }
-                }
-            }
-
-            if (metadata.version3.isNotBlank() && metadata.version3.first().digitToInt() >= 8) {
-                item(key = "spacer_recording") {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-                item(key = "recording") {
+            if (!uiState.connected) {
+                item(key = "spacer_not_connected") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "not_connected") {
                     StyledListItem(
-                        contentText = stringResource(R.string.recorder),
-                        supportingText = stringResource(R.string.recorder_description),
-                        onClick = navigateToRecordingScreen,
+                        contentText = stringResource(R.string.not_connected),
+                        supportingText = stringResource(R.string.not_connected_settings_description),
+                        onClick = connect,
                         orientation = StyledListItemOrientation.Vertical
                     )
                 }
             }
 
-            if (baseCapabilities.contains(BaseCapability.HRM)) {
-                val showAlertDisabledMessage = state.hrmState != BuddyState.ACTIVE && settings.hrmAlertEnabled
-                item(key = "spacer_heart_rate") {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-                item(key = "heart_rate") {
-                    StyledListItem(
-                        contentText = stringResource(R.string.heart_rate),
-                        onClick = navigateToHeartRateScreen,
-                        supportingText = if (showAlertDisabledMessage) stringResource(R.string.heart_rate_alerts_disabled_warning) else state.currentHeartRate?.let { "${it.bpm} bpm" },
-                        orientation = if (showAlertDisabledMessage) StyledListItemOrientation.Vertical else StyledListItemOrientation.Horizontal
-                    )
-                }
-            }
+            if (uiState.connected) {
+                val hasHearingAidCapability = baseCapabilities.contains(BaseCapability.HEARING_AID)
+                val hasPPECapability = baseCapabilities.contains(BaseCapability.PPE)
 
-            if (baseCapabilities.contains(BaseCapability.STEM_CONFIG)) {
-                item(key = "spacer_press_hold") {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-                item(key = "press_hold") {
-                    PressAndHoldSettings(
-                        leftAction = settings.leftLongPressAction,
-                        rightAction = settings.rightLongPressAction,
-                        navigateToLeftLongPress = navigateToLeftLongPress,
-                        navigateToRightLongPress = navigateToRightLongPress
-                    )
-                }
-            }
-
-            item(key = "spacer_call") {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            item(key = "call_control") {
-                val bytes =
-                    state.controlStates[ControlCommandIdentifier.CALL_MANAGEMENT_CONFIG]?.take(2)?.toByteArray() ?: byteArrayOf(0x00, 0x00)
-                val flipped = try {
-                    bytes[1] == 0x02.toByte()
-                } catch (_: Exception) {
-                    false
-                }
-                CallControlSettings(
-                    flipped = flipped,
-                    navigateToCallControlScreen = navigateToCallControlScreen
-                )
-            }
-
-//                if (baseCapabilities.contains(BaseCapability.RAW_GESTURES_CONFIG) && !BuildConfig.PLAY_BUILD) {
-//                    item(key = "spacer_camera") { Spacer(modifier = Modifier.height(16.dp)) }
-//                    item(key = "camera_control") {
-//                        StyledListItem(
-//                            to = "camera_control",
-//                            contentText = stringResource(R.string.camera_remote),
-//                            descriptionRes = stringResource(R.string.camera_control_description),
-//                            titleRes = stringResource(R.string.camera_control),
-//                            navController = navController
-//                        )
-//                    }
-//                }
-
-            item(key = "upgrade_button") {
-                if (!uiState.isPremium) {
-                    Spacer(modifier = Modifier.height(28.dp))
-                    StyledButton(
-                        onClick = navigateToPurchase,
-                        backdrop = rememberLayerBackdrop(),
-                        modifier = Modifier.fillMaxWidth(),
-                        maxScale = 0.05f,
-                        surfaceColor = MaterialTheme.colorScheme.primary
-                    ) {
-                        Text(
-                            stringResource(R.string.unlock_advanced_features),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimary
+                if (hasHearingAidCapability || hasPPECapability) {
+                    if (hasPPECapability || uiState.vendorIdHook) {
+                        item(key = "spacer_hearing_health") {
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
+                    }
+                    item(key = "hearing_health") {
+                        HearingHealthSettings(
+                            hasPPECapability = hasPPECapability,
+                            hasHearingAidCapability = hasHearingAidCapability,
+                            vendorIdHook = uiState.vendorIdHook,
+                            navigateToHearingProtection = navigateToHearingProtection,
+                            navigateToHearingAid = navigateToHearingAid
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
-            }
 
-            item(key = "spacer_audio") { Spacer(modifier = Modifier.height(16.dp)) }
-            item(key = "audio") {
-                val adaptiveVolumeCapability = baseCapabilities.contains(BaseCapability.ADAPTIVE_VOLUME)
-                val conversationAwarenessCapability = baseCapabilities.contains(BaseCapability.CONVERSATION_AWARENESS)
-                val loudSoundReductionCapability = baseCapabilities.contains(BaseCapability.LOUD_SOUND_REDUCTION)
+                if (baseCapabilities.contains(BaseCapability.LISTENING_MODE)) {
+                    item(key = "spacer_noise") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    item(key = "listening_mode") {
+                        NoiseControlSettings(
+                            modifier = Modifier.height(100.dp),
+                            showOffListeningMode = 1 in listeningModes(metadata.model, state.allowOff),
+                            showAdaptive = baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO),
+                            noiseControlModeValue = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() ?: 3,
+                            onNoiseControlModeChanged = {
+                                setControlCommandInt(
+                                    ControlCommandIdentifier.LISTENING_MODE, it
+                                )
+                            },
+                            adaptiveStrength = state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(0)?.toInt() ?: 50,
+                            onAdaptiveStrengthChanged = {
+                                setControlCommandInt(
+                                    ControlCommandIdentifier.AUTO_ANC_STRENGTH, it
+                                )
+                            }
+                        )
+                    }
 
-                val adaptiveVolumeChecked = state.controlStates[ControlCommandIdentifier.ADAPTIVE_VOLUME_CONFIG]?.getOrNull(0) == 0x01.toByte()
-                val conversationAwarenessChecked = state.controlStates[ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG]?.getOrNull(0) == 0x01.toByte()
+                    if (baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO)) {
+                        item(key = "adaptive_strength") {
+                            AnimatedVisibility(
+                                visible = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() == 4 && design.system == DesignSystem.Material,
+                                enter = remember {
+                                    fadeIn() + slideInVertically()
+                                },
+                                exit = remember {
+                                    fadeOut() + slideOutVertically()
+                                }
+                            ) {
+                                val sliderValue = remember {
+                                    mutableFloatStateOf(
+                                        100f - (state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(
+                                            0
+                                        )?.toFloat() ?: 50f)
+                                    )
+                                }
 
-                AudioSettings(
-                    adaptiveVolumeCapability = adaptiveVolumeCapability,
-                    conversationAwarenessCapability = conversationAwarenessCapability,
-                    loudSoundReductionCapability = loudSoundReductionCapability,
-                    customEqCapability = metadata.version3.isNotBlank() && metadata.version3.first().digitToInt() >= 9,
-                    adaptiveVolumeChecked = adaptiveVolumeChecked,
-                    onAdaptiveVolumeCheckedChange = { checked ->
-                        setControlCommandBoolean(
-                            ControlCommandIdentifier.ADAPTIVE_VOLUME_CONFIG,
-                            checked
+                                LaunchedEffect(sliderValue) {
+                                    snapshotFlow { sliderValue.floatValue }
+                                        .drop(1) // opening the screen is not a change
+                                        .debounce(100.milliseconds)
+                                        .collect { value ->
+                                            setControlCommandInt(
+                                                ControlCommandIdentifier.AUTO_ANC_STRENGTH,
+                                                (100 - value).toInt()
+                                            )
+                                        }
+                                }
+
+                                StyledSlider(
+                                    value = sliderValue.floatValue,
+                                    onValueChange = { sliderValue.floatValue = it },
+                                    valueRange = 0f..100f,
+                                    snapPoints = listOf(0f, 50f, 100f),
+                                    startImageVector = LocalIcons.current.SpeakerMin,
+                                    endImageVector = LocalIcons.current.SpeakerMax,
+                                    independent = true,
+                                    description = stringResource(R.string.adaptive_audio_description),
+                                    enabled = uiState.isPremium
+                                )
+
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                if ((metadata.firmwareMajor ?: 0) >= 8) {
+                    item(key = "spacer_recording") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    item(key = "recording") {
+                        StyledListItem(
+                            contentText = stringResource(R.string.recorder),
+                            supportingText = stringResource(R.string.recorder_description),
+                            onClick = navigateToRecordingScreen,
+                            orientation = StyledListItemOrientation.Vertical
                         )
-                    },
-                    conversationAwarenessChecked = conversationAwarenessChecked && uiState.isPremium,
-                    onConversationAwarenessCheckedChange = { checked ->
-                        setControlCommandBoolean(
-                            ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG,
-                            checked
+                    }
+                }
+
+                if (baseCapabilities.contains(BaseCapability.HRM)) {
+                    val showAlertDisabledMessage = state.hrmState != BuddyState.ACTIVE && settings.hrmAlertEnabled
+                    item(key = "spacer_heart_rate") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    item(key = "heart_rate") {
+                        StyledListItem(
+                            contentText = stringResource(R.string.heart_rate),
+                            onClick = navigateToHeartRateScreen,
+                            supportingText = if (showAlertDisabledMessage) stringResource(R.string.heart_rate_alerts_disabled_warning) else state.currentHeartRate?.let { "${it.bpm} bpm" },
+                            orientation = if (showAlertDisabledMessage) StyledListItemOrientation.Vertical else StyledListItemOrientation.Horizontal
                         )
-                    },
-                    loudSoundReductionChecked = state.loudSoundReductionEnabled,
-                    onLoudSoundReductionCheckedChange = { checked ->
-                        writeATTCharacteristic(
-                            ATTHandle.LOUD_SOUND_REDUCTION,
-                            byteArrayOf(if (checked) 0x01.toByte() else 0x00.toByte())
+                    }
+                }
+
+                if (baseCapabilities.contains(BaseCapability.STEM_CONFIG)) {
+                    item(key = "spacer_press_hold") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    item(key = "press_hold") {
+                        PressAndHoldSettings(
+                            leftAction = settings.leftLongPressAction,
+                            rightAction = settings.rightLongPressAction,
+                            navigateToLeftLongPress = navigateToLeftLongPress,
+                            navigateToRightLongPress = navigateToRightLongPress
                         )
-                    },
-                    navigateToEqualizer = navigateToEqualizer,
-                    vendorIdHook = uiState.vendorIdHook,
-                    isPremium = uiState.isPremium
-                )
+                    }
+                }
+
+                item(key = "spacer_call") {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+                item(key = "call_control") {
+                    val bytes =
+                        state.controlStates[ControlCommandIdentifier.CALL_MANAGEMENT_CONFIG]?.take(2)?.toByteArray() ?: byteArrayOf(0x00, 0x00)
+                    val flipped = try {
+                        bytes[1] == 0x02.toByte()
+                    } catch (_: Exception) {
+                        false
+                    }
+                    CallControlSettings(
+                        flipped = flipped,
+                        navigateToCallControlScreen = navigateToCallControlScreen
+                    )
+                }
+
+                if (baseCapabilities.contains(BaseCapability.STEM_CONFIG)) {
+                    item(key = "spacer_camera") { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "camera_remote") {
+                        StyledListItem(
+                            contentText = stringResource(R.string.camera_remote),
+                            supportingText = stringResource(cameraRemoteLabel(settings.cameraRemote)),
+                            onClick = navigateToCameraRemote
+                        )
+                    }
+                }
+
+                item(key = "upgrade_button") {
+                    if (!uiState.isPremium) {
+                        Spacer(modifier = Modifier.height(28.dp))
+                        StyledButton(
+                            onClick = navigateToPurchase,
+                            backdrop = rememberLayerBackdrop(),
+                            modifier = Modifier.fillMaxWidth(),
+                            maxScale = 0.05f,
+                            surfaceColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                stringResource(R.string.unlock_advanced_features),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+
+                item(key = "spacer_audio") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "audio") {
+                    val adaptiveVolumeCapability = baseCapabilities.contains(BaseCapability.ADAPTIVE_VOLUME)
+                    val conversationAwarenessCapability = baseCapabilities.contains(BaseCapability.CONVERSATION_AWARENESS)
+                    val loudSoundReductionCapability = baseCapabilities.contains(BaseCapability.LOUD_SOUND_REDUCTION)
+
+                    val adaptiveVolumeChecked = state.controlStates[ControlCommandIdentifier.ADAPTIVE_VOLUME_CONFIG]?.getOrNull(0) == 0x01.toByte()
+                    val conversationAwarenessChecked = state.controlStates[ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG]?.getOrNull(0) == 0x01.toByte()
+
+                    AudioSettings(
+                        adaptiveVolumeCapability = adaptiveVolumeCapability,
+                        conversationAwarenessCapability = conversationAwarenessCapability,
+                        loudSoundReductionCapability = loudSoundReductionCapability,
+                        customEqCapability = (metadata.firmwareMajor ?: 0) >= 9,
+                        adaptiveVolumeChecked = adaptiveVolumeChecked,
+                        onAdaptiveVolumeCheckedChange = { checked ->
+                            setControlCommandBoolean(
+                                ControlCommandIdentifier.ADAPTIVE_VOLUME_CONFIG,
+                                checked
+                            )
+                        },
+                        conversationAwarenessChecked = conversationAwarenessChecked && uiState.isPremium,
+                        onConversationAwarenessCheckedChange = { checked ->
+                            setControlCommandBoolean(
+                                ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG,
+                                checked
+                            )
+                        },
+                        loudSoundReductionChecked = state.loudSoundReductionEnabled,
+                        onLoudSoundReductionCheckedChange = { checked ->
+                            writeATTCharacteristic(
+                                ATTHandle.LOUD_SOUND_REDUCTION,
+                                byteArrayOf(if (checked) 0x01.toByte() else 0x00.toByte())
+                            )
+                        },
+                        navigateToEqualizer = navigateToEqualizer,
+                        vendorIdHook = uiState.vendorIdHook,
+                        isPremium = uiState.isPremium
+                    )
+                }
+
+                if (baseCapabilities.contains(BaseCapability.CONVERSATION_AWARENESS)) {
+                    item(key = "spacer_conversation") { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "conversation_awareness_options") {
+                        StyledListItem(
+                            contentText = stringResource(R.string.conversation_awareness_options),
+                            onClick = navigateToConversationAwareness
+                        )
+                    }
+                }
             }
 
             item(key = "spacer_connection") { Spacer(modifier = Modifier.height(16.dp)) }
             item(key = "connection") {
                 ConnectionSettings(
-                    automaticEarDetectionEnabled = state.controlStates[ControlCommandIdentifier.EAR_DETECTION_CONFIG]?.getOrNull(0) == 0x01.toByte() || settings.earDetectionEnabled,
+                    automaticEarDetectionEnabled = settings.earDetectionEnabled,
                     onAutomaticEarDetectionChanged = { enabled -> setControlCommandBoolean(ControlCommandIdentifier.EAR_DETECTION_CONFIG, enabled); updateSettings { it.copy(earDetectionEnabled = enabled) } },
-                    automaticConnectionEnabled = state.controlStates[ControlCommandIdentifier.SMART_ROUTING_MODE]?.getOrNull(0) == 0x01.toByte(),
+                    automaticConnectionEnabled = if (uiState.connected) state.controlStates[ControlCommandIdentifier.SMART_ROUTING_MODE]?.getOrNull(0) == 0x01.toByte() else null,
                     onAutomaticConnectionChanged = { setControlCommandBoolean(ControlCommandIdentifier.SMART_ROUTING_MODE, it) },
                     disconnectWhenNotWearing = settings.disconnectWhenNotWearing,
                     onDisconnectWhenNotWearingChanged = { enabled -> updateSettings { it.copy(disconnectWhenNotWearing = enabled) } },
@@ -502,77 +555,87 @@ fun AppleSettingsScreen(
                 )
             }
 
-            item(key = "spacer_microphone") { Spacer(modifier = Modifier.height(16.dp)) }
-            item(key = "microphoneState") {
-                val id = ControlCommandIdentifier.MIC_MODE
+            if (uiState.connected) {
+                item(key = "spacer_microphone") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "microphoneState") {
+                    val id = ControlCommandIdentifier.MIC_MODE
 
-                val selectedModeText =
-                    when (state.controlStates[id]?.getOrNull(0) ?: 0x00.toByte()) {
-                        0x00.toByte() -> stringResource(R.string.microphone_automatic)
-                        0x01.toByte() -> stringResource(R.string.microphone_always_right)
-                        0x02.toByte() -> stringResource(R.string.microphone_always_left)
-                        else -> stringResource(R.string.microphone_automatic)
-                    }
+                    val selectedModeText =
+                        when (state.controlStates[id]?.getOrNull(0) ?: 0x00.toByte()) {
+                            0x00.toByte() -> stringResource(R.string.microphone_automatic)
+                            0x01.toByte() -> stringResource(R.string.microphone_always_right)
+                            0x02.toByte() -> stringResource(R.string.microphone_always_left)
+                            else -> stringResource(R.string.microphone_automatic)
+                        }
 
-                StyledListItem(
-                    contentText = stringResource(R.string.microphone_mode),
-                    supportingText = selectedModeText,
-                    onClick = navigateToMicrophoneSettings
-                )
-            }
-
-            if (baseCapabilities.contains(BaseCapability.SLEEP_DETECTION)) {
-                item(key = "spacer_sleep") { Spacer(modifier = Modifier.height(16.dp)) }
-                item(key = "sleep_detection") {
-                    val id = ControlCommandIdentifier.SLEEP_DETECTION_CONFIG
-                    StyledToggle(
-                        label = stringResource(R.string.sleep_detection),
-                        checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
-                        onCheckedChange = { setControlCommandBoolean(id, it) },
-                        enabled = uiState.isPremium
-                    )
-                }
-            }
-
-            if (baseCapabilities.contains(BaseCapability.HEAD_GESTURES)) {
-                item(key = "spacer_head_tracking") { Spacer(modifier = Modifier.height(16.dp)) }
-                item(key = "head_tracking") {
                     StyledListItem(
-                        contentText = stringResource(R.string.head_gestures),
-                        supportingText = if (settings.headGesturesEnabled) stringResource(R.string.on) else stringResource(R.string.off),
-                        onClick = navigateToHeadTracking
+                        contentText = stringResource(R.string.microphone_mode),
+                        supportingText = selectedModeText,
+                        onClick = navigateToMicrophoneSettings
                     )
                 }
-            }
 
-            item(key = "spacer_dynamic_end_of_charge") { Spacer(modifier = Modifier.height(16.dp)) }
-            item(key = "dynamic_end_of_charge") {
-                StyledToggle(
-                    label = stringResource(R.string.optimized_charging),
-                    description = stringResource(R.string.optimized_charging_description),
-                    checked = state.controlStates[ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE]?.getOrNull(0) == 0x01.toByte(),
-                    onCheckedChange = { setControlCommandBoolean(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, it) }
-                )
-            }
+                if (baseCapabilities.contains(BaseCapability.SLEEP_DETECTION)) {
+                    item(key = "spacer_sleep") { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "sleep_detection") {
+                        val id = ControlCommandIdentifier.SLEEP_DETECTION_CONFIG
+                        StyledToggle(
+                            label = stringResource(R.string.sleep_detection),
+                            checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
+                            onCheckedChange = { setControlCommandBoolean(id, it) },
+                            enabled = uiState.isPremium
+                        )
+                    }
+                }
 
-            item(key = "spacer_accessibility") { Spacer(modifier = Modifier.height(16.dp)) }
-            item(key = "accessibility") {
-                StyledListItem(
-                    contentText = stringResource(R.string.accessibility), onClick = navigateToAccessibility
-                )
-            }
+                if (baseCapabilities.contains(BaseCapability.HEAD_GESTURES)) {
+                    item(key = "spacer_head_tracking") { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "head_tracking") {
+                        StyledListItem(
+                            contentText = stringResource(R.string.head_gestures),
+                            supportingText = if (settings.headGesturesEnabled) stringResource(R.string.on) else stringResource(R.string.off),
+                            onClick = navigateToHeadTracking
+                        )
+                    }
+                }
 
-            if (baseCapabilities.contains(BaseCapability.LOUD_SOUND_REDUCTION) && (metadata.version3.isNotBlank() && metadata.version3.first().digitToInt() >= 8)) {
-                item(key = "spacer_off_listening") { Spacer(modifier = Modifier.height(16.dp)) }
-                item(key = "off_listening") {
-                    val id = ControlCommandIdentifier.ALLOW_OFF_OPTION
+                item(key = "spacer_dynamic_end_of_charge") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "dynamic_end_of_charge") {
                     StyledToggle(
-                        label = stringResource(R.string.off_listening_mode),
-                        description = stringResource(R.string.off_listening_mode_description),
-                        checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
-                        onCheckedChange = { setControlCommandBoolean(id, it) }
+                        label = stringResource(R.string.optimized_charging),
+                        description = stringResource(R.string.optimized_charging_description),
+                        checked = state.controlStates[ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE]?.getOrNull(0) == 0x01.toByte(),
+                        onCheckedChange = { setControlCommandBoolean(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, it) }
                     )
                 }
+
+                item(key = "spacer_accessibility") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "accessibility") {
+                    StyledListItem(
+                        contentText = stringResource(R.string.accessibility), onClick = navigateToAccessibility
+                    )
+                }
+
+                if (baseCapabilities.contains(BaseCapability.LOUD_SOUND_REDUCTION) && ((metadata.firmwareMajor ?: 0) >= 8)) {
+                    item(key = "spacer_off_listening") { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "off_listening") {
+                        val id = ControlCommandIdentifier.ALLOW_OFF_OPTION
+                        StyledToggle(
+                            label = stringResource(R.string.off_listening_mode),
+                            description = stringResource(R.string.off_listening_mode_description),
+                            checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
+                            onCheckedChange = { setControlCommandBoolean(id, it) }
+                        )
+                    }
+                }
+            }
+
+            item(key = "spacer_alerts") { Spacer(modifier = Modifier.height(16.dp)) }
+            item(key = "alerts") {
+                StyledListItem(
+                    contentText = stringResource(R.string.alerts_and_announcements),
+                    onClick = navigateToAlerts
+                )
             }
 
             item(key = "spacer_overlay_settings") { Spacer(modifier = Modifier.height(16.dp)) }
@@ -594,22 +657,24 @@ fun AppleSettingsScreen(
                 )
             }
 
-            item(key = "spacer_disconnect") { Spacer(modifier = Modifier.height(28.dp)) }
-            item(key = "disconnect_button") {
-                StyledButton(
-                    onClick = disconnect,
-                    backdrop = rememberLayerBackdrop(),
-                    isInteractive = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.disconnect),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            if (uiState.connected) {
+                item(key = "spacer_disconnect") { Spacer(modifier = Modifier.height(28.dp)) }
+                item(key = "disconnect_button") {
+                    StyledButton(
+                        onClick = disconnect,
+                        backdrop = rememberLayerBackdrop(),
+                        isInteractive = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.disconnect),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 
@@ -655,6 +720,7 @@ fun AppleSettingsScreenPreviewApple() {
 
             updateSettings = { _ -> },
 
+            connect = {},
             disconnect = {},
 
             navigateBack = null,
@@ -674,7 +740,11 @@ fun AppleSettingsScreenPreviewApple() {
             navigateToHeartRateScreen = {},
             navigateToDebugScreen = {},
             navigateToOverlaySettings = {},
-            navigateToProxConnectSettings = {}
+            navigateToProxConnectSettings = {},
+            navigateToFind = {},
+            navigateToAlerts = {},
+            navigateToCameraRemote = {},
+            navigateToConversationAwareness = {}
         )
     }
 }
@@ -696,6 +766,7 @@ fun AppleSettingsScreenPreviewMaterial() {
 
             updateSettings = { _ -> },
 
+            connect = {},
             disconnect = {},
 
             navigateBack = null,
@@ -715,7 +786,11 @@ fun AppleSettingsScreenPreviewMaterial() {
             navigateToHeartRateScreen = {},
             navigateToDebugScreen = {},
             navigateToOverlaySettings = {},
-            navigateToProxConnectSettings = {}
+            navigateToProxConnectSettings = {},
+            navigateToFind = {},
+            navigateToAlerts = {},
+            navigateToCameraRemote = {},
+            navigateToConversationAwareness = {}
         )
     }
 }

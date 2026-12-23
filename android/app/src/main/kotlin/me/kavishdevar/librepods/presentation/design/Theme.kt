@@ -61,6 +61,7 @@ val ColorScheme.sectionHeader: Color
 private val DefaultDarkColorScheme = darkColorScheme(
     background = Color(0xFF000000),
     onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF1C1C1E),
     surfaceContainer = Color(0xFF000000),
     onSurface = Color(0xFFFFFFFF),
     surfaceDim = Color(0x40888888),
@@ -74,12 +75,13 @@ private val DefaultDarkColorScheme = darkColorScheme(
     scrim = Color(0x8C000000),
     surfaceContainerLow = Color(0xFF2C2C2E),
     surfaceContainerHigh = Color(0xFF1C1C1E),
-    surfaceContainerHighest = Color(0xFF545454)
+    surfaceContainerHighest = Color(0xFF39393D)
 )
 
 private val DefaultLightColorScheme = lightColorScheme(
     background = Color(0xFFF2F2F7),
     onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF),
     surfaceContainer = Color(0xFFF2F2F7),
     onSurface = Color(0xFF000000),
     surfaceDim = Color(0x40D9D9D9),
@@ -93,7 +95,7 @@ private val DefaultLightColorScheme = lightColorScheme(
     scrim = Color(0xD9F2F2F7),
     surfaceContainerLow = Color(0xFFE7E7E7),
     surfaceContainerHigh = Color(0xFFFFFFFF),
-    surfaceContainerHighest = Color(0xFF8D8D8D)
+    surfaceContainerHighest = Color(0xFFE3E3E8)
 )
 
 @Composable

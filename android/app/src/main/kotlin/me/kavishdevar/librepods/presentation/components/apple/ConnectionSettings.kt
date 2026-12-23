@@ -32,7 +32,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 fun ConnectionSettings(
     automaticEarDetectionEnabled: Boolean,
     onAutomaticEarDetectionChanged: (Boolean) -> Unit,
-    automaticConnectionEnabled: Boolean,
+    /** Stored on the AirPods, so null while they are not connected. */
+    automaticConnectionEnabled: Boolean?,
     onAutomaticConnectionChanged: (Boolean) -> Unit,
     disconnectWhenNotWearing: Boolean,
     onDisconnectWhenNotWearingChanged: (Boolean) -> Unit,
@@ -46,7 +47,7 @@ fun ConnectionSettings(
             onCheckedChange = onAutomaticEarDetectionChanged
         )
 
-        styledToggle(
+        if (automaticConnectionEnabled != null) styledToggle(
             label = stringResource(R.string.automatically_connect),
             description = stringResource(R.string.automatically_connect_description),
             checked = automaticConnectionEnabled,

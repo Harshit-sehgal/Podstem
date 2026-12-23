@@ -236,6 +236,7 @@ fun BatteryIndicator(
                     inlineContent = richText.inlineContent,
                     style = MaterialTheme.typography.labelMedium,
                     color = color,
+                    softWrap = false
                 )
             }
         }

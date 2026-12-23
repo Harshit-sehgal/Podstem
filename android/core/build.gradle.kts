@@ -48,6 +48,10 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     lint {
         checkDependencies = false
         checkGeneratedSources = false
@@ -59,4 +63,5 @@ dependencies {
     implementation(libs.kotlinx.serialization.cbor)
     implementation(libs.protobuf.kotlin)
     implementation(libs.hiddenapibypass)
+    testImplementation(libs.kotlin.test.junit)
 }

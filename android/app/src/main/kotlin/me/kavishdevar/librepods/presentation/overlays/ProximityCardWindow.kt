@@ -62,6 +62,7 @@ class ProximityCardWindow(
     private var spec by mutableStateOf(AirPodsSpecs.getSpec(AirPodsModel.AIRPODS_PRO_3))
     private var onConnect: () -> Unit = {}
     private var airPodsConnected by mutableStateOf(false)
+    private var connecting by mutableStateOf(false)
 
     var usingAccessibilityService by mutableStateOf(false)
         private set
@@ -126,8 +127,9 @@ class ProximityCardWindow(
         this.batteries = batteries
     }
 
-    fun updateConnectionState(airPodsConnected: Boolean) {
+    fun updateConnectionState(airPodsConnected: Boolean, connecting: Boolean) {
         this.airPodsConnected = airPodsConnected
+        this.connecting = connecting
     }
 
     fun show(
@@ -257,7 +259,8 @@ class ProximityCardWindow(
                         onClosed = {
                             cleanupAndRemoveView()
                         },
-                        airPodsConnected = airPodsConnected
+                        airPodsConnected = airPodsConnected,
+                        connecting = connecting
                     )
                 }
             }

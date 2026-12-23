@@ -15,13 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.text.format.DateUtils
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import me.kavishdevar.librepods.presentation.components.primitives.StyledConfirmationDialog
+import me.kavishdevar.librepods.presentation.icons.LocalIcons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.toMutableStateList
@@ -37,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.audio.WavWriter
 import me.kavishdevar.librepods.core.data.recording.Recording
 import me.kavishdevar.librepods.presentation.components.primitives.StyledButton
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
@@ -56,10 +67,16 @@ fun RecordingScreenRoute(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
+    var recordings by remember(uiState.state.recordingState.isRecording) { mutableStateOf(viewModel.recordings()) }
+
     RecordingScreen(
         uiState = uiState,
         navigateBack = navigateBack,
-        recordings = viewModel.recordings(),
+        recordings = recordings,
+        delete = {
+            it.file.delete()
+            recordings = viewModel.recordings()
+        },
         startRecording = viewModel::startRecording,
         stopRecording = viewModel::stopRecording,
     )
@@ -70,6 +87,7 @@ fun RecordingScreen(
     uiState: AppleUiState,
     navigateBack: (() -> Unit)?,
     recordings: List<Recording>,
+    delete: (Recording) -> Unit,
     startRecording: () -> Unit,
     stopRecording: () -> Unit,
 ) {
@@ -91,6 +109,9 @@ fun RecordingScreen(
     )
 
     val context = LocalContext.current
+    val backdrop = rememberLayerBackdrop()
+    val showDeleteDialog = remember { mutableStateOf(false) }
+    var toDelete by remember { mutableStateOf<Recording?>(null) }
 
     val history = rememberSaveable(
         saver = listSaver(
@@ -121,6 +142,7 @@ fun RecordingScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .layerBackdrop(backdrop)
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(topPadding))
@@ -209,7 +231,14 @@ fun RecordingScreen(
                     Box(
                         modifier = Modifier.verticalScroll(scrollState)
                     ) {
-                        if (recordings.isNotEmpty()) {
+                        if (recordings.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.no_recordings),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        } else {
                             StyledList(title = stringResource(R.string.recordings)) {
                                 recordings.forEach {
                                     val text = formatter.format(
@@ -218,8 +247,21 @@ fun RecordingScreen(
                                     )
                                     styledListItem(
                                         contentText = text,
-                                        supportingText = it.uuid.toString(),
+                                        supportingText = DateUtils.formatElapsedTime(WavWriter.seconds(it.file)),
                                         orientation = StyledListItemOrientation.Vertical,
+                                        trailingContent = {
+                                            IconButton(
+                                                onClick = {
+                                                    toDelete = it
+                                                    showDeleteDialog.value = true
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = LocalIcons.current.Close,
+                                                    contentDescription = stringResource(R.string.delete_recording)
+                                                )
+                                            }
+                                        },
                                         onClick = {
                                             val uri = FileProvider.getUriForFile(
                                                 context,
@@ -253,13 +295,23 @@ fun RecordingScreen(
                 }
             ) {
                 Text(
-                    text = if (state.recordingState.isRecording) {
-                        "Stop Recording"
-                    } else "Start Recording",
+                    text = stringResource(if (state.recordingState.isRecording) R.string.stop_recording else R.string.start_recording),
                     style = MaterialTheme.typography.labelMedium
                 )
             }
             Spacer(modifier = Modifier.height(bottomPadding))
         }
     }
+    StyledConfirmationDialog(
+        showDialog = showDeleteDialog,
+        title = stringResource(R.string.delete_recording),
+        message = stringResource(R.string.delete_recording_description),
+        confirmText = stringResource(R.string.delete),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = {
+            toDelete?.let(delete)
+            showDeleteDialog.value = false
+        },
+        backdrop = backdrop
+    )
 }

@@ -34,6 +34,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,22 +63,20 @@ fun PermissionsPage(
     onForward: () -> Unit
 ) {
 
-    var grantingAll = false
+    var grantingAll by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalContext.current
     val canDrawOverlays = remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    fun requestOverlay() = context.startActivity(
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
+    )
 
     val healthPermissions = rememberPermissionState(
         HealthPermission.getWritePermission(HeartRateRecord::class)
     ) {
         if (grantingAll) {
-            if (!canDrawOverlays.value) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    "package:${context.packageName}".toUri()
-                )
-                context.startActivity(intent)
-            }
+            if (!canDrawOverlays.value) requestOverlay()
         }
     }
 
@@ -88,7 +88,7 @@ fun PermissionsPage(
     ) {
         if (grantingAll) {
             if (!healthPermissions.status.isGranted) healthPermissions.launchPermissionRequest()
-            else if (!canDrawOverlays.value) canDrawOverlays.value = Settings.canDrawOverlays(context)
+            else if (!canDrawOverlays.value) requestOverlay()
         }
     }
 
@@ -97,7 +97,7 @@ fun PermissionsPage(
         if (grantingAll) {
             if (!phonePermissionState.allPermissionsGranted) phonePermissionState.launchMultiplePermissionRequest()
             else if (!healthPermissions.status.isGranted) healthPermissions.launchPermissionRequest()
-            else if (!canDrawOverlays.value) canDrawOverlays.value = Settings.canDrawOverlays(context)
+            else if (!canDrawOverlays.value) requestOverlay()
         }
     }
 
@@ -114,7 +114,7 @@ fun PermissionsPage(
             if (!notificationPermissionState.status.isGranted) notificationPermissionState.launchPermissionRequest()
             else if (!phonePermissionState.allPermissionsGranted) phonePermissionState.launchMultiplePermissionRequest()
             else if (!healthPermissions.status.isGranted) healthPermissions.launchPermissionRequest()
-            else if (!canDrawOverlays.value) canDrawOverlays.value = Settings.canDrawOverlays(context)
+            else if (!canDrawOverlays.value) requestOverlay()
         }
     }
 
@@ -308,11 +308,7 @@ fun PermissionsPage(
                 onClick = if (!canDrawOverlays.value) {
                     {
                         grantingAll = false
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            "package:${context.packageName}".toUri()
-                        )
-                        context.startActivity(intent)
+                        requestOverlay()
                     }
                 } else null,
                 supportingText = stringResource(R.string.permission_description_overlay),
@@ -363,8 +359,7 @@ fun PermissionsPage(
                         if (!bluetoothPermissionsState.allPermissionsGranted) bluetoothPermissionsState.launchMultiplePermissionRequest()
                         else if (!notificationPermissionState.status.isGranted) notificationPermissionState.launchPermissionRequest()
                         else if (!phonePermissionState.allPermissionsGranted) phonePermissionState.launchMultiplePermissionRequest()
-                        else if (!canDrawOverlays.value) canDrawOverlays.value =
-                            Settings.canDrawOverlays(context)
+                        else if (!canDrawOverlays.value) requestOverlay()
                     },
                     modifier = Modifier
                         .height(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Narrow).height)
@@ -372,7 +367,7 @@ fun PermissionsPage(
                     enabled = !bluetoothPermissionsState.allPermissionsGranted || !notificationPermissionState.status.isGranted || !phonePermissionState.allPermissionsGranted || !canDrawOverlays.value
                 ) {
                     Text(
-                        text = "Grant all",
+                        text = stringResource(R.string.grant_all),
                         style = MaterialTheme.typography.labelMedium
                     )
                 }

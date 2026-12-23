@@ -19,8 +19,11 @@
 package me.kavishdevar.librepods.presentation.activities
 
 //import dagger.hilt.android.AndroidEntryPoint
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.setValue
+import android.content.pm.PackageManager
+import android.Manifest
 import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -59,10 +62,6 @@ import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.utils.XposedState
 import kotlin.time.Duration.Companion.hours
 
-private lateinit var serviceConnection: ServiceConnection
-private lateinit var connectionStatusReceiver: BroadcastReceiver
-//lateinit var testReviewReceiver: BroadcastReceiver
-
 class MainActivity: ComponentActivity() {
     companion object {
         init {
@@ -96,7 +95,7 @@ class MainActivity: ComponentActivity() {
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }
 
-            LaunchedEffect(settings.swipeAnywhereForBack) {
+            LaunchedEffect(settings.useHighestRefreshRate) {
                 if (settings.useHighestRefreshRate) {
                     val display = getSystemService(DisplayManager::class.java)
                         .getDisplay(Display.DEFAULT_DISPLAY)
@@ -143,22 +142,6 @@ class MainActivity: ComponentActivity() {
             }
         }
     }
-
-    override fun onDestroy() {
-        if (::serviceConnection.isInitialized) try {
-            unbindService(serviceConnection)
-            Log.d("MainActivity", "Unbound service")
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Error while unbinding service: $e")
-        }
-        if (::connectionStatusReceiver.isInitialized) try {
-            unregisterReceiver(connectionStatusReceiver)
-            Log.d("MainActivity", "Unregistered receiver")
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Error while unregistering receiver: $e")
-        }
-        super.onDestroy()
-    }
 }
 
 @Composable
@@ -203,8 +186,16 @@ fun Main() {
         librepodsService.value?.devices ?: MutableStateFlow(emptyMap())
     }.collectAsState()
 
-    DisposableEffect(onboardingComplete) {
-        if (!onboardingComplete) {
+    // the service can't run without it, and it can be taken away or given back in the settings
+    var bluetoothAllowed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        bluetoothAllowed =
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
+
+    DisposableEffect(onboardingComplete, bluetoothAllowed) {
+        if (!onboardingComplete || !bluetoothAllowed) {
             onDispose { }
         } else {
             val connection = object : ServiceConnection {
@@ -236,27 +227,6 @@ fun Main() {
         }
     }
 
-    fun bindService() {
-        context.startForegroundService(Intent(context, LibrePodsService::class.java))
-        serviceConnection = object: ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                val binder = service as LibrePodsService.LocalBinder
-                val service = binder.getService()
-                librepodsService.value = service
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {
-                librepodsService.value = null
-            }
-        }
-
-        context.bindService(
-            Intent(context, LibrePodsService::class.java),
-            serviceConnection,
-            Context.BIND_AUTO_CREATE
-        )
-    }
-
     NavigationRoot(
         showReleaseNotes = !releaseNotesShown,
         updatesShown = {
@@ -269,7 +239,6 @@ fun Main() {
             appDataRepository.updateState {
                 it.copy(hasCompletedOnboarding = true)
             }
-            bindService()
         },
         devicesState = devicesState
     )

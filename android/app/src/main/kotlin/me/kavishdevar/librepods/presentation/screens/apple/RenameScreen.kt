@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,8 +69,8 @@ fun RenameScreen(
 
             val textFieldState = rememberTextFieldState(initialText = metadata.name)
 
-            LaunchedEffect(textFieldState.text) {
-                viewModel.renameDevice(textFieldState.text.toString())
+            DisposableEffect(Unit) {
+                onDispose { viewModel.renameDevice(textFieldState.text.toString()) }
             }
 
             StyledInputField(

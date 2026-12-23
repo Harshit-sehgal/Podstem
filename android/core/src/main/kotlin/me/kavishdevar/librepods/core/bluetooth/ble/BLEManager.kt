@@ -13,12 +13,15 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.verifyRPA
 import me.kavishdevar.librepods.core.data.apple.AccessoryState
-import me.kavishdevar.librepods.core.data.apple.DeviceColor
+import me.kavishdevar.librepods.core.devices.AirPodsModel
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.Battery
 import me.kavishdevar.librepods.core.devices.BatteryComponent
@@ -31,6 +34,7 @@ import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.core.devices.format
 import me.kavishdevar.librepods.core.devices.hasSameState
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,44 +61,68 @@ class BLEManager(
         context.getSystemService(BluetoothManager::class.java)?.adapter
     }
 
-    private val rpasByPublicMac = mutableMapOf<MacAddress, MutableSet<MacAddress>>()
-    private val caseAddressByPublicMac = mutableMapOf<MacAddress, MutableSet<MacAddress>>()
-    private val rejectedRandomMac = mutableSetOf<MacAddress>()
+    private val rpasByPublicMac = ConcurrentHashMap<MacAddress, MutableSet<MacAddress>>()
+    private val rejectedRandomMac = ConcurrentHashMap.newKeySet<MacAddress>()
+
+    private val nearestAdvertiser = NearestAdvertiser()
 
     private var flushJob: Job? = null
+    private var timeoutJob: Job? = null
+    private var restartJob: Job? = null
 
-    private val lastSeenMap = mutableMapOf<MacAddress, Long>()
-    private var connectionTimeoutJob: Job? = null
+    private var screenOn = true
+    private var batching = true
 
-    init {
-        startTimeoutChecker()
-    }
+    /** [at] is elapsedRealtime. */
+    data class Sighting(val rssi: Int, val at: Long)
+
+    private val _sightings = MutableStateFlow<Map<MacAddress, Sighting>>(emptyMap())
+
+    /** When and how strongly each device was last heard. */
+    val sightings = _sightings.asStateFlow()
 
     private val timeoutDuration = 5.seconds
 
     private fun startTimeoutChecker() {
-        connectionTimeoutJob = scope.launch {
+        timeoutJob?.cancel()
+        timeoutJob = scope.launch {
             while (isActive) {
                 delay(timeoutDuration / 2)
-                val currentTime = System.currentTimeMillis()
-
-                getDevices().values.forEach { device ->
-                    val lastSeen = lastSeenMap[device.macAddress] ?: 0L
-                    if (lastSeen > 0 && currentTime - lastSeen > timeoutDuration.inWholeMilliseconds) {
-                        when (device) {
-                            is AppleDevice -> {
-                                if (device.connectionState.value == ConnectionState.AVAILABLE) {
-                                    Log.i(
-                                        TAG,
-                                        "Device ${device.macAddress.toRedactedString()} timed out (no packets received). setting to DISCONNECTED"
-                                    )
-                                    device.updateConnectionState(ConnectionState.DISCONNECTED)
-                                }
-                            }
-                        }
+                getDevices().values.filterIsInstance<AppleDevice>().forEach { device ->
+                    if (device.connectionState.value == ConnectionState.AVAILABLE && !isFresh(device)) {
+                        Log.i(TAG, "Device ${device.macAddress.toRedactedString()} timed out (no packets received). setting to DISCONNECTED")
+                        device.updateConnectionState(ConnectionState.DISCONNECTED)
                     }
                 }
             }
+        }
+    }
+
+    private fun isFresh(device: Device<*, *, *>): Boolean {
+        val lastSeen = _sightings.value[device.macAddress]?.at ?: return false
+        // the power saving scan listens a tenth of the time, so allow longer gaps
+        val limit = if (savePower) timeoutDuration * 4 else timeoutDuration
+        return SystemClock.elapsedRealtime() - lastSeen <= limit.inWholeMilliseconds
+    }
+
+    /** The bonded AirPods we have no key for, if there is exactly one pair of them. */
+    private val keylessDevice: AppleDevice?
+        get() = getDevices().values.filterIsInstance<AppleDevice>().singleOrNull { it.macAddress !in irkMap }
+
+    // With the accessory protocol connected, adverts only matter for popups, which need the screen.
+    // Without it they are how we know a bud left the ear, so keep listening properly.
+    private val savePower: Boolean
+        get() = !screenOn && keylessDevice == null
+
+    fun setScreenOn(on: Boolean) {
+        if (screenOn == on) return
+        screenOn = on
+        // Android allows five scan starts in thirty seconds; don't follow a screen being toggled
+        restartJob?.cancel()
+        restartJob = scope.launch {
+            delay(if (on) 300.milliseconds else 10.seconds)
+            stop()
+            start()
         }
     }
 
@@ -106,6 +134,22 @@ class BLEManager(
         override fun onBatchScanResults(results: List<ScanResult?>?) {
             results?.filterNotNull()?.forEach { processScanResult(it) }
         }
+
+        override fun onScanFailed(errorCode: Int) {
+            Log.e(TAG, "BLE scan failed: $errorCode")
+            if (errorCode == SCAN_FAILED_FEATURE_UNSUPPORTED && batching) {
+                // not every phone can collect results in batches
+                batching = false
+                stop()
+                start()
+            } else if (errorCode == SCAN_FAILED_SCANNING_TOO_FREQUENTLY) {
+                scope.launch {
+                    delay(30.seconds)
+                    stop()
+                    start()
+                }
+            }
+        }
     }
 
     fun start() {
@@ -116,11 +160,11 @@ class BLEManager(
         }
 
         val scanSettings = ScanSettings.Builder()
-            .setScanMode(scanMode)
+            .setScanMode(if (savePower) ScanSettings.SCAN_MODE_LOW_POWER else scanMode)
             .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
-            .setReportDelay(reportDelay)
+            .setReportDelay(if (!batching) 0L else if (savePower) 5_000L else reportDelay)
             .build()
 
         val budsFilter = ScanFilter.Builder()
@@ -141,19 +185,17 @@ class BLEManager(
 
         try {
             bleScanner.startScan(listOf(budsFilter, chargingCaseFilter), scanSettings, scanCallback)
-            Log.i(TAG, "started BLE scan: mode=${scanMode}, delay=${reportDelay}")
+            Log.i(TAG, "started BLE scan: savePower=$savePower, mode=$scanMode, delay=$reportDelay")
         } catch (e: Exception) {
-            if (e.message?.contains("too frequently") == true) {
-                scope.launch {
-                    delay(5.seconds)
-                    start()
-                }
-            } else {
-                Log.e(TAG, "error starting BLE scan", e)
-            }
+            Log.e(TAG, "error starting BLE scan", e)
+            return
         }
 
-        flushJob = scope.launch {
+        startTimeoutChecker()
+
+        flushJob?.cancel()
+        // batches are delivered lazily unless asked for
+        if (batching && !savePower && reportDelay > 0) flushJob = scope.launch {
             while (isActive) {
                 delay(reportDelay.milliseconds)
                 try {
@@ -167,7 +209,7 @@ class BLEManager(
 
     fun stop() {
         flushJob?.cancel()
-        connectionTimeoutJob?.cancel()
+        timeoutJob?.cancel()
         val bleScanner = bluetoothAdapter?.bluetoothLeScanner ?: return
         try {
             bleScanner.stopScan(scanCallback)
@@ -201,219 +243,85 @@ class BLEManager(
 
     private fun processScanResult(result: ScanResult) {
         val macAddress = MacAddress(result.device.address)
+        val manufacturerData = result.scanRecord?.getManufacturerSpecificData(0x004C) ?: return
 
-        if (rejectedRandomMac.contains(macAddress)) return
+        if (macAddress !in rejectedRandomMac) {
+            if (handleAppleCaseAdvertisement(manufacturerData)) return
 
-        val manufacturerData = result.scanRecord?.getManufacturerSpecificData(0x004C)?: return
+            val deviceMac = resolveDeviceMac(macAddress)
+            if (deviceMac != null) {
+                val device = getDevices()[deviceMac] as? AppleDevice ?: return
+                val advert = ProximityAdvert.parse(manufacturerData, encKeyMap[deviceMac]) ?: return
+                handleAdvert(device, advert, result.rssi)
+                return
+            }
 
-
-        if (handleAppleCaseAdvertisement(macAddress, manufacturerData)) {
-            return
+            // addresses are random and short-lived, so forget old ones
+            if (rejectedRandomMac.size >= 512) rejectedRandomMac.clear()
+            rejectedRandomMac.add(macAddress)
         }
 
-        val deviceMac = resolveDeviceMac(macAddress)
-        if (deviceMac != null) {
-            handleResolvedAppleBudsAdvertisement(deviceMac, manufacturerData)
-            return
-        }
-
-        rejectedRandomMac.add(macAddress)
+        val device = keylessDevice ?: return
+        val advert = ProximityAdvert.parse(manufacturerData) ?: return
+        val knownModel = device.metadata.value.model
+        if (knownModel != AirPodsModel.UNKNOWN && knownModel != advert.model) return
+        if (nearestAdvertiser.accept(macAddress, result.rssi, SystemClock.elapsedRealtime())) handleAdvert(device, advert, result.rssi)
     }
 
     private fun resolveDeviceMac(bleMac: MacAddress): MacAddress? {
         val devices = getDevices()
-        var deviceMac: MacAddress? = devices[bleMac]?.macAddress
+        if (bleMac in devices) return bleMac
 
-        if (deviceMac == null) {
-            rpasByPublicMac.forEach { (address, addresses) ->
-                if (addresses.contains(bleMac)) deviceMac = address
-            }
+        rpasByPublicMac.entries.find { bleMac in it.value }?.let { return it.key }
+
+        val owner = irkMap.entries.find { (_, irk) -> verifyRPA(bleMac.value, irk) }?.key ?: return null
+        Log.i(TAG, "new RPA verified for device ${owner.toRedactedString()}")
+        rpasByPublicMac.getOrPut(owner) { ConcurrentHashMap.newKeySet() }.run {
+            if (size >= 32) clear()
+            add(bleMac)
         }
-
-        if (deviceMac == null) {
-            irkMap.forEach { (macAddress, irk) ->
-                if (verifyRPA(bleMac.value, irk)) {
-                    Log.i(TAG, "new RPA verified for device ${macAddress.toRedactedString()}")
-                    deviceMac = macAddress
-                    rpasByPublicMac.getOrPut(macAddress) { mutableSetOf() }.add(bleMac)
-                }
-            }
-        }
-
-        if (deviceMac == null) {
-            rejectedRandomMac.add(bleMac)
-        }
-
-        return devices[deviceMac]?.macAddress
+        return owner
     }
 
-    @Suppress("unused", "UnusedVariable")
-    private fun handleResolvedAppleBudsAdvertisement(
-        publicMac: MacAddress,
-        data: ByteArray
-    ) {
-        lastSeenMap[publicMac] = System.currentTimeMillis()
-        val encrypted = data.copyOfRange(data.size - 16, data.size)
+    private fun handleAdvert(device: AppleDevice, advert: ProximityAdvert, rssi: Int) {
+        _sightings.update { it + (device.macAddress to Sighting(rssi, SystemClock.elapsedRealtime())) }
 
-        val plaintext = try {
-            @SuppressLint("GetInstance")
-            val cipher = Cipher.getInstance("AES/ECB/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(encKeyMap[publicMac], "AES"))
-            cipher.doFinal(encrypted)
-        } catch (_: Exception) {
-            Log.e(TAG, "error decrypting data for device ${publicMac.toRedactedString()}")
-            return
-        }
+        val connected = device.connectionState.value == ConnectionState.CONNECTED
+        val before = device.state.value
 
-        if (plaintext == null) {
-            Log.e(TAG, "decrypted data is null for device ${publicMac.toRedactedString()}")
-        }
-
-        val paired = data[2].toInt() == 1
-        val modelId = ((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF)
-
-        val status = data[5].toInt() and 0xFF
-        val lid = data[8].toInt() and 0xFF
-        val color = DeviceColor.fromProximity(data[9])
-        val state = AccessoryState.fromProximity(data[10])
-        val sourceCount = AccessoryState.sourceCountFromProximity(data[10])
-
-        val primaryLeft = ((status shr 5) and 0x01) == 1
-        val thisInCase = ((status shr 6) and 0x01) == 1
-        val xorFactor = primaryLeft xor thisInCase
-
-        val isLeftInEar = if (xorFactor) (status and 0x08) != 0 else (status and 0x02) != 0
-        val isRightInEar = if (xorFactor) (status and 0x02) != 0 else (status and 0x08) != 0
-
-        val isFlipped = !primaryLeft
-
-        val leftByteIndex = if (isFlipped) 2 else 1
-        val rightByteIndex = if (isFlipped) 1 else 2
-
-        val batteries = buildSet {
-            for ((component, index) in listOf(
-                BatteryComponent.CASE to 3,
-                BatteryComponent.LEFT to leftByteIndex,
-                BatteryComponent.RIGHT to rightByteIndex
-            )) {
-                val raw = plaintext[index].toInt() and 0xFF
-                if (raw == 0xFF) continue
-                val charging = raw and 0x80 != 0
-                add(
-                    Battery(
-                        component = component,
-                        level = raw and 0x7F,
-                        status = if (charging) BatteryStatus.CHARGING else BatteryStatus.NOT_CHARGING,
-                        source = BatterySource.BUDS_ADVERT,
-                        timestamp = System.currentTimeMillis()
-                    )
+        device.updateState { state ->
+            // the protocol reports exact levels itself; don't let a coarse one overwrite them
+            val updates = if (connected && device.macAddress !in encKeyMap) emptyMap() else advert.batteries.associateBy { it.component }
+            state.copy(
+                battery = (state.battery.filterNot { it.component in updates } + updates.values).toSet(),
+                // the protocol announces role changes itself, and while a bud is in the case the sender is that bud
+                primaryComponent = if (connected || advert.anyInCase) state.primaryComponent else if (advert.primaryLeft) DeviceComponent.LEFT else DeviceComponent.RIGHT,
+                state = advert.state,
+                sourceCount = advert.sourceCount,
+                // unknown while the sender is outside the case; with no bud inside there is nothing to show
+                caseLidOpen = advert.lidOpen ?: (state.caseLidOpen && advert.anyInCase),
+                componentState = if (connected) state.componentState else setOf(
+                    DeviceComponentState(DeviceComponent.LEFT, advert.left),
+                    DeviceComponentState(DeviceComponent.RIGHT, advert.right)
                 )
-            }
-        }
-
-        val caseCanBeOpen = (!isLeftInEar || !isRightInEar) && batteries.any { it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING }
-        val lidOpen = ((lid shr 3) and 0x01) == 0 && caseCanBeOpen
-
-        val device = (getDevices()[publicMac] as? AppleDevice)
-
-        if (device != null) {
-            val previousState = device.state.value
-
-            val updates = batteries.associateBy { it.component }
-            val merged = (previousState.battery.filterNot { it.component in updates } + updates.values).toSet()
-
-            val budInCase = batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.CHARGING ||
-                    batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.OPTIMIZED_CHARGING ||
-                    batteries.find { it.component == BatteryComponent.RIGHT }?.status != BatteryStatus.CHARGING ||
-                    batteries.find { it.component == BatteryComponent.RIGHT }?.status != BatteryStatus.OPTIMIZED_CHARGING
-
-            device.updateState { state ->
-                state.copy(
-                    battery = merged
-                )
-            }
-
-            if (!previousState.battery.hasSameState(merged)) {
-                Log.d(
-                    TAG,
-                    "battery changed for ${device.macAddress.toRedactedString()}: ${device.state.value.battery.format()}"
-                )
-            }
-
-            if ((previousState.primaryComponent != if (primaryLeft) DeviceComponent.LEFT else DeviceComponent.RIGHT) && !budInCase) {
-                device.updateState { state ->
-                    state.copy(
-                        primaryComponent = if (primaryLeft) DeviceComponent.LEFT else DeviceComponent.RIGHT
-                    )
-                }
-                Log.d(TAG, "primary component changed for ${device.macAddress.toRedactedString()}: ${if (primaryLeft) DeviceComponent.LEFT else DeviceComponent.RIGHT}")
-            }
-
-            if (previousState.state != state || previousState.sourceCount != sourceCount) {
-                device.updateState { appleState ->
-                    appleState.copy(
-                        state = state,
-                        sourceCount = sourceCount
-                    )
-                }
-                Log.d(TAG, "state changed for ${device.macAddress.toRedactedString()}: $state, sources: $sourceCount")
-            }
-
-            if (previousState.caseLidOpen != lidOpen) {
-                device.updateState {
-                    it.copy(
-                        caseLidOpen = lidOpen
-                    )
-                }
-                Log.d(TAG, "case lid open changed for ${device.macAddress.toRedactedString()}: $lidOpen")
-            }
-
-            if (device.metadata.value.color != color) {
-                device.updateMetadata {
-                    it.copy(
-                        color = color
-                    )
-                }
-            }
-
-            if (device.connectionState.value == ConnectionState.DISCONNECTED) {
-                device.updateConnectionState(ConnectionState.AVAILABLE)
-            }
-
-            if (device.connectionState.value != ConnectionState.CONNECTED) {
-                val leftCharging = batteries.any { it.component == BatteryComponent.LEFT && it.status == BatteryStatus.CHARGING }
-                val rightCharging = batteries.any { it.component == BatteryComponent.RIGHT && it.status == BatteryStatus.CHARGING }
-
-                device.updateState {
-                    it.copy(
-                        componentState = setOf(
-                            DeviceComponentState(
-                                component = DeviceComponent.LEFT,
-                                status = if (isLeftInEar) ComponentStatus.IN_EAR else if (leftCharging) ComponentStatus.IN_CASE else ComponentStatus.OUT_OF_EAR
-                            ),
-                            DeviceComponentState(
-                                component = DeviceComponent.RIGHT,
-                                status = if (isRightInEar) ComponentStatus.IN_EAR else if (rightCharging) ComponentStatus.IN_CASE else ComponentStatus.OUT_OF_EAR
-                            )
-                        )
-                    )
-                }
-            }
-        } else {
-            Log.w(
-                TAG,
-                "that's weird! (device is not apple but has magic keys?)"
-            )
-            Log.d(
-                TAG,
-                "received advertisement from ${publicMac.toRedactedString()}: " +
-                    "lidOpen=$lidOpen, state=${if (state == AccessoryState.Unknown) data[10].toHexString() else state}, " +
-                    "isLeftInEar=$isLeftInEar, isRightInEar=$isRightInEar" + ", batteries=$batteries"
             )
         }
+
+        val after = device.state.value
+        if (!before.battery.hasSameState(after.battery)) Log.d(TAG, "battery changed for ${device.macAddress.toRedactedString()}: ${after.battery.format()}")
+        if (before.state != after.state) Log.d(TAG, "state changed for ${device.macAddress.toRedactedString()}: ${after.state}, sources: ${after.sourceCount}")
+        if (before.caseLidOpen != after.caseLidOpen) Log.d(TAG, "case lid open changed for ${device.macAddress.toRedactedString()}: ${after.caseLidOpen}")
+
+        if (device.metadata.value.color != advert.color || device.metadata.value.model == AirPodsModel.UNKNOWN) {
+            device.updateMetadata {
+                it.copy(color = advert.color, model = if (it.model == AirPodsModel.UNKNOWN) advert.model else it.model)
+            }
+        }
+
+        if (device.connectionState.value == ConnectionState.DISCONNECTED) device.updateConnectionState(ConnectionState.AVAILABLE)
     }
 
-    private fun handleAppleCaseAdvertisement(caseMac: MacAddress, data: ByteArray): Boolean {
+    private fun handleAppleCaseAdvertisement(data: ByteArray): Boolean {
         var offset = 0
         while (offset + 2 <= data.size) {
             val kind = data[offset].toInt() and 0xFF
@@ -438,16 +346,6 @@ class BLEManager(
                     }
 
                     if (!isValidCasePlaintext(plaintext)) continue
-
-                    val oldCaseMac = caseAddressByPublicMac[publicMac]?.firstOrNull()
-                    if (oldCaseMac != caseMac) {
-                        caseAddressByPublicMac[publicMac] = mutableSetOf(caseMac)
-                        if (oldCaseMac != null) {
-                            caseAddressByPublicMac[publicMac]?.add(oldCaseMac)
-                        }
-                    }
-
-                    rejectedRandomMac.remove(caseMac)
 
                     val batteries = buildSet {
                         for ((component, index) in listOf(
@@ -509,23 +407,14 @@ class BLEManager(
     }
 
     fun getCandidateDevicesForProxConnect(): List<Pair<AppleDevice, AccessoryState>> {
-        val now = SystemClock.elapsedRealtime()
         return getDevices().values
             .filterIsInstance<AppleDevice>()
-            .mapNotNull { device ->
-                val lastSeen = lastSeenMap[device.macAddress] ?: return@mapNotNull null
-                val accState = device.state.value.state
-
-                val isFresh = (now - lastSeen) <= timeoutDuration.inWholeMilliseconds
-                val isNotConnectedLocally = device.connectionState.value != ConnectionState.CONNECTED &&
-                    device.connectionState.value != ConnectionState.CONNECTING
-                val hasBudInEar = device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
-
-                if (isFresh && isNotConnectedLocally && hasBudInEar) {
-                    device to accState
-                } else {
-                    null
-                }
+            .filter { device ->
+                isFresh(device) &&
+                    device.connectionState.value != ConnectionState.CONNECTED &&
+                    device.connectionState.value != ConnectionState.CONNECTING &&
+                    device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
             }
+            .map { it to it.state.value.state }
     }
 }
