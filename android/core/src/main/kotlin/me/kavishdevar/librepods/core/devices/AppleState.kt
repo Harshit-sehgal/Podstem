@@ -67,3 +67,5 @@ data class AppleState(
 
 /** True as well when they don't say, so that nothing is held back for no reason. */
 val AppleState.isWorn: Boolean get() = componentState.isEmpty() || componentState.any { it.status == ComponentStatus.IN_EAR }
+
+val AppleState.areBothWorn: Boolean get() = componentState.all { it.status == ComponentStatus.IN_EAR }

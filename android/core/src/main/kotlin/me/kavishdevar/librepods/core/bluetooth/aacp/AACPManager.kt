@@ -63,6 +63,7 @@ import me.kavishdevar.librepods.core.devices.BatterySource
 import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.PendingMode
+import me.kavishdevar.librepods.core.devices.areBothWorn
 import me.kavishdevar.librepods.core.devices.isWorn
 import me.kavishdevar.librepods.core.utils.HeadTracking
 import java.nio.ByteBuffer
@@ -82,6 +83,7 @@ class AACPManager(private val device: AppleDevice) {
     private var initJob: Job? = null
 
     private val pendingMode = PendingMode()
+    private var pendingModeJob: Job? = null
 
     private val rtBuddyManager = RTBuddyManager(::sendPacket)
 
@@ -360,7 +362,7 @@ class AACPManager(private val device: AppleDevice) {
                         aacpPackets = it.aacpPackets log earDetectionResponsePacket
                     )
                 }
-                pendingMode.takeDue(device.state.value.isWorn)?.let { sendControlCommand(ControlCommandIdentifier.LISTENING_MODE.value, it) }
+                sendPendingMode()
             }
 
             MessageOpcode.CONVERSATION_AWARENESS -> {
@@ -654,13 +656,22 @@ class AACPManager(private val device: AppleDevice) {
         }
     }
 
+    /** For some seconds after they are put in, the AirPods switch modes on their own and undo ours. */
+    private fun sendPendingMode() {
+        pendingModeJob?.cancel()
+        pendingModeJob = CoroutineScope(Dispatchers.IO).launch {
+            delay(4.seconds)
+            pendingMode.due(device.state.value.isWorn)?.let { sendControlCommand(ControlCommandIdentifier.LISTENING_MODE.value, it) }
+        }
+    }
+
     fun sendControlCommand(identifier: Byte, value: ByteArray): Boolean {
         val controlCommand = ControlCommand(ControlCommandIdentifier.fromByte(identifier) ?: return false, value)
 
         val packet = ControlCommandPacket.create(controlCommand)
 
         if (controlCommand.identifier == ControlCommandIdentifier.LISTENING_MODE) {
-            value.firstOrNull()?.let { pendingMode.chosen(it, device.state.value.isWorn) }
+            value.firstOrNull()?.let { pendingMode.chosen(it, device.state.value.areBothWorn) }
         }
 
         device.updateState {
@@ -1074,6 +1085,7 @@ class AACPManager(private val device: AppleDevice) {
         }
         Log.i(TAG, "disconnected")
         socket = null
+        pendingModeJob?.cancel()
         pendingMode.clear()
         device.updateState {
             it.copy(

@@ -10,32 +10,33 @@ class PendingModeTest {
 
     @Test
     fun `a mode chosen with the AirPods out of the ears is due once one is worn`() {
-        pending.chosen(4, worn = false)
-        assertNull(pending.takeDue(worn = false))
-        assertEquals(4, pending.takeDue(worn = true))
-        assertNull(pending.takeDue(worn = true)) // only once
+        pending.chosen(4, bothWorn = false)
+        assertNull(pending.due(anyWorn = false))
+        assertEquals(4, pending.due(anyWorn = true))
     }
 
     @Test
-    fun `a mode chosen while worn is not sent again`() {
-        pending.chosen(4, worn = true)
-        assertNull(pending.takeDue(worn = true))
+    fun `it stays due until sent with both worn, as the second one brings the old mode back`() {
+        pending.chosen(4, bothWorn = false)
+        pending.chosen(pending.due(anyWorn = true)!!, bothWorn = false) // sent with one in
+        assertEquals(4, pending.due(anyWorn = true))
+        pending.chosen(pending.due(anyWorn = true)!!, bothWorn = true) // sent with both in
+        assertNull(pending.due(anyWorn = true))
     }
 
     @Test
     fun `the last choice wins`() {
-        pending.chosen(4, worn = false)
-        pending.chosen(3, worn = false)
-        assertEquals(3, pending.takeDue(worn = true))
-        pending.chosen(4, worn = false)
-        pending.chosen(2, worn = true)
-        assertNull(pending.takeDue(worn = true))
+        pending.chosen(4, bothWorn = false)
+        pending.chosen(3, bothWorn = false)
+        assertEquals(3, pending.due(anyWorn = true))
+        pending.chosen(2, bothWorn = true)
+        assertNull(pending.due(anyWorn = true))
     }
 
     @Test
     fun `a lost connection forgets it`() {
-        pending.chosen(4, worn = false)
+        pending.chosen(4, bothWorn = false)
         pending.clear()
-        assertNull(pending.takeDue(worn = true))
+        assertNull(pending.due(anyWorn = true))
     }
 }
