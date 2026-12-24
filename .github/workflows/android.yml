@@ -27,5 +27,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      - name: Accept the SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Test, lint and build
         run: ./gradlew :app:testFossDebugUnitTest :core:testDebugUnitTest :app:lintVitalFossRelease :app:assembleFossDebug --console=plain
