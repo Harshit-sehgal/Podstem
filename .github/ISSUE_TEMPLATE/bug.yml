@@ -1,0 +1,42 @@
+name: Something doesn't work
+description: A feature is missing, does nothing or crashes
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Please leave out serial numbers and Bluetooth addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Galaxy S23, Android 17
+    validations:
+      required: true
+  - type: input
+    id: airpods
+    attributes:
+      label: AirPods model
+      placeholder: AirPods Pro 3
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Podstem version
+      placeholder: 1.0.0-beta.1
+    validations:
+      required: true
+  - type: checkboxes
+    id: root
+    attributes:
+      label: Root
+      options:
+        - label: My phone is rooted

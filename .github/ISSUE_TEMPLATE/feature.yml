@@ -1,0 +1,10 @@
+name: Suggest a feature
+description: Something AirPods can do elsewhere, or that would make Podstem better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+    validations:
+      required: true
