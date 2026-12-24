@@ -1167,11 +1167,7 @@ class AACPManager(private val device: AppleDevice) {
                         return
                     }
 
-                    if (device.state.value.headTrackingState != BuddyState.ACTIVE) {
-                        device.updateState {
-                            it.copy(headTrackingState = BuddyState.ACTIVE)
-                        }
-                    }
+                    device.updateState { it.copy(headTrackingState = it.headTrackingState.afterReport()) }
                 }
 
                 SensorServiceType.HEARTRATE,
@@ -1189,13 +1185,7 @@ class AACPManager(private val device: AppleDevice) {
 
                         val heartRate = payload[1].toInt() and 0xFF
 
-                        if (device.state.value.hrmState != BuddyState.ACTIVE) {
-                            device.updateState {
-                                it.copy(
-                                    hrmState = BuddyState.ACTIVE
-                                )
-                            }
-                        }
+                        device.updateState { it.copy(hrmState = it.hrmState.afterReport()) }
 
                         Log.i(
                             TAG,

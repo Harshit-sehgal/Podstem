@@ -33,7 +33,9 @@ class GestureDetector {
     companion object {
         private const val TAG = "GestureDetector"
 
-        private const val PEAK_VELOCITY_THRESHOLD = 0.85f
+        /** The slowest movement that counts as a swing, and how fast one swing of an answer has to be. */
+        private const val SWING_VELOCITY = 0.4f
+        private const val STRONG_VELOCITY = 1f
         private const val FEEDBACK_VELOCITY_THRESHOLD = 1.2f
         private const val DOMINANCE_RATIO = 1.35f
 
@@ -41,7 +43,10 @@ class GestureDetector {
         private const val MAX_HALF_CYCLE_MS = 600L
         private const val GESTURE_TIMEOUT_MS = 800L
 
-        private const val REQUIRED_ALTERNATIONS = 4
+        private const val REQUIRED_ALTERNATIONS = 3
+
+        /** A single nod dips and comes straight back; looking down at the phone takes longer. */
+        private const val MAX_SINGLE_NOD_MS = 450L
     }
 
     private data class Extreme(
@@ -54,6 +59,8 @@ class GestureDetector {
     private val extremes = ArrayList<Extreme>()
     private var currentVertPeak = 0f
     private var currentHorizPeak = 0f
+    private var vertPeakTimeMs = 0L
+    private var horizPeakTimeMs = 0L
     private var lastFeedbackTimeMs = 0L
 
     private var isRunning = false
@@ -107,21 +114,21 @@ class GestureDetector {
         val vertVel = rz
         val horizVel = (rx * 0.78f) + (ry * 0.62f)
 
+        triggerImmediateFeedback(vertVel, horizVel, now)
+        return analyze(vertVel, horizVel, now)
+    }
+
+    internal fun analyze(vertVel: Float, horizVel: Float, now: Long): Boolean? {
         if (extremes.isNotEmpty() && (now - extremes.last().timestampMs) > GESTURE_TIMEOUT_MS) {
             extremes.clear()
             currentVertPeak = 0f
             currentHorizPeak = 0f
         }
 
-        triggerImmediateFeedback(vertVel, horizVel, now)
-
-        if (abs(vertVel) > abs(currentVertPeak)) currentVertPeak = vertVel
-        if (abs(horizVel) > abs(currentHorizPeak)) currentHorizPeak = horizVel
-
-        val vertLobeEnded = abs(currentVertPeak) >= PEAK_VELOCITY_THRESHOLD &&
+        val vertLobeEnded = abs(currentVertPeak) >= SWING_VELOCITY &&
             (vertVel * currentVertPeak <= 0f || abs(vertVel) < abs(currentVertPeak) * 0.4f)
 
-        val horizLobeEnded = abs(currentHorizPeak) >= PEAK_VELOCITY_THRESHOLD &&
+        val horizLobeEnded = abs(currentHorizPeak) >= SWING_VELOCITY &&
             (horizVel * currentHorizPeak <= 0f || abs(horizVel) < abs(currentHorizPeak) * 0.4f)
 
         if (vertLobeEnded && abs(currentVertPeak) > abs(currentHorizPeak) * DOMINANCE_RATIO) {
@@ -129,7 +136,7 @@ class GestureDetector {
                 isVertical = true,
                 sign = if (currentVertPeak > 0) 1 else -1,
                 peak = abs(currentVertPeak),
-                now = now
+                now = vertPeakTimeMs
             )
             currentVertPeak = 0f
             currentHorizPeak = 0f
@@ -138,10 +145,20 @@ class GestureDetector {
                 isVertical = false,
                 sign = if (currentHorizPeak > 0) 1 else -1,
                 peak = abs(currentHorizPeak),
-                now = now
+                now = horizPeakTimeMs
             )
             currentHorizPeak = 0f
             currentVertPeak = 0f
+        }
+
+        // only now, or a stronger swing back would replace the swing that has just ended
+        if (abs(vertVel) > abs(currentVertPeak)) {
+            currentVertPeak = vertVel
+            vertPeakTimeMs = now
+        }
+        if (abs(horizVel) > abs(currentHorizPeak)) {
+            currentHorizPeak = horizVel
+            horizPeakTimeMs = now
         }
 
         return evaluateExtremes()
@@ -169,9 +186,14 @@ class GestureDetector {
     }
 
     private fun evaluateExtremes(): Boolean? {
-        if (extremes.size < REQUIRED_ALTERNATIONS) return null
+        if (extremes.none { it.peakValue >= STRONG_VELOCITY }) return null
 
         val isVertical = extremes.last().isVertical
+        val isSingleNod = extremes.size == 2 && isVertical && extremes[0].sign < 0 &&
+            extremes[0].peakValue >= STRONG_VELOCITY &&
+            extremes[1].timestampMs - extremes[0].timestampMs <= MAX_SINGLE_NOD_MS
+        if (extremes.size < REQUIRED_ALTERNATIONS && !isSingleNod) return null
+
         Log.d(TAG, if (isVertical) "\"Yes\" Gesture Detected" else "\"No\" Gesture Detected")
         return isVertical
     }

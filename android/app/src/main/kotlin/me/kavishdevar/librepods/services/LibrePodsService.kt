@@ -259,7 +259,7 @@ class LibrePodsService: Service() {
         val device = wornDevice() ?: return
         if (!device.settings.value.headGesturesEnabled || device.connectionState.value != ConnectionState.CONNECTED) return
         gestureDevice = device
-        device.detectHeadGestures { accept ->
+        device.detectHeadGestures(duringCall = true) { accept ->
             stopCallGestures()
             onAnswer(accept)
         }

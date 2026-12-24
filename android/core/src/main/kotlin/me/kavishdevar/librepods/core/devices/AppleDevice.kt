@@ -40,6 +40,12 @@ import kotlin.time.Duration.Companion.seconds
 private const val TAG = "AppleDevice"
 private val POSTURE_INTERVAL = 200.milliseconds
 
+/**
+ * While a call rings the AirPods Pro 3 slow down to a report every 200 ms, too few to follow a nod.
+ * Only when asked for 5 ms or less do they still send one every 110 ms.
+ */
+private val CALL_INTERVAL = 5.milliseconds
+
 @SuppressLint("MissingPermission")
 class AppleDevice(
     override val context: Context,
@@ -360,8 +366,9 @@ class AppleDevice(
     }
 
     // TODO: multiple callbacks
-    fun detectHeadGestures(callback: (Boolean) -> Unit) {
-        if (postureMonitoring || state.value.headTrackingState != BuddyState.ACTIVE) startHeadTracking()
+    fun detectHeadGestures(duringCall: Boolean = false, callback: (Boolean) -> Unit) {
+        if (duringCall) startHeadTracking(CALL_INTERVAL)
+        else if (postureMonitoring || state.value.headTrackingState != BuddyState.ACTIVE) startHeadTracking()
         val started = gestureDetector.startDetection(HeadTracking.motionReport, callback)
         if (!started) {
             Log.w(TAG, "Failed to start gesture detection, probably because already running.")
