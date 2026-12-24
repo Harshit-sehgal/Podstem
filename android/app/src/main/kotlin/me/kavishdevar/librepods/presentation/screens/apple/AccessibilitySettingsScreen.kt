@@ -149,9 +149,9 @@ fun AccessibilitySettingsScreen(
             }
 
             val volumeSwipeSpeedOptions = mapOf(
-                1.toByte() to stringResource(R.string.default_option),
-                2.toByte() to stringResource(R.string.longer),
-                3.toByte() to stringResource(R.string.longest)
+                0.toByte() to stringResource(R.string.default_option),
+                1.toByte() to stringResource(R.string.longer),
+                2.toByte() to stringResource(R.string.longest)
             )
             val selectedVolumeSwipeSpeedValue =
                 state.controlStates[ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL]?.getOrNull(
@@ -160,7 +160,7 @@ fun AccessibilitySettingsScreen(
             var selectedVolumeSwipeSpeed by remember {
                 mutableStateOf(
                     volumeSwipeSpeedOptions[selectedVolumeSwipeSpeedValue]
-                        ?: volumeSwipeSpeedOptions[1]
+                        ?: volumeSwipeSpeedOptions[0]
                 )
             }
 
