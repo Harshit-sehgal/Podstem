@@ -287,8 +287,13 @@ class LibrePodsService: Service() {
             }
 
             attemptConnect("phone")
-            startCallGestures { accept -> if (isCallRinging) answerCall(accept) }
+            startRingingCallGestures()
         }
+    }
+
+    /** Also for AirPods that connect, or are put in, while the phone is already ringing. */
+    private fun startRingingCallGestures() {
+        if (isCallRinging && gestureDevice == null) startCallGestures { accept -> if (isCallRinging) answerCall(accept) }
     }
 
     private fun answerCall(accept: Boolean) {
@@ -693,9 +698,7 @@ class LibrePodsService: Service() {
 
                 if (previousConnectionState != state) updateDeviceNotification(device)
 
-                if (state == ConnectionState.CONNECTED && isCallRinging && gestureDevice == null) {
-                    startCallGestures { accept -> if (isCallRinging) answerCall(accept) }
-                }
+                if (state == ConnectionState.CONNECTED) startRingingCallGestures()
 
                 previousConnectionState = state
             }
@@ -1014,6 +1017,7 @@ class LibrePodsService: Service() {
                         "component state changed for device ${device.macAddress.toRedactedString()}"
                     )
                     Log.d(TAG, "component state: ${state.componentState}")
+                    startRingingCallGestures()
 
                     if (deviceSettings.earDetectionEnabled) {
                         processComponentStateChange(
@@ -1428,12 +1432,13 @@ class LibrePodsService: Service() {
 
             Log.d(TAG, "picked device: ${device?.macAddress?.toRedactedString()} for widget update")
 
+            val battery = device?.state?.value?.battery.orEmpty().filter { it.status != BatteryStatus.DISCONNECTED }
             val leftBattery =
-                device?.state?.value?.battery?.find { it.component == BatteryComponent.LEFT }
+                battery.find { it.component == BatteryComponent.LEFT }
             val rightBattery =
-                device?.state?.value?.battery?.find { it.component == BatteryComponent.RIGHT }
+                battery.find { it.component == BatteryComponent.RIGHT }
             val caseBattery =
-                device?.state?.value?.battery?.find { it.component == BatteryComponent.CASE }
+                battery.find { it.component == BatteryComponent.CASE }
 
             it.setTextViewText(R.id.left_battery_widget, leftBattery?.let {
                 "${it.level}%"

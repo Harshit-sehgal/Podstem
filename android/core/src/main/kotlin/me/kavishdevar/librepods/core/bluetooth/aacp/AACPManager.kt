@@ -104,6 +104,7 @@ class AACPManager(private val device: AppleDevice) {
             sendCountryCode()
             delay(200.milliseconds)
             sendRequestMagicKeys((MagicKeyType.IRK.value + MagicKeyType.ENC_KEY.value).toByte())
+            device.retrySensors()
         } ?: run {
             Log.e(TAG, "socket is null after creation")
         }

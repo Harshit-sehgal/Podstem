@@ -18,7 +18,14 @@
 
 package me.kavishdevar.librepods.presentation.widgets
 
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.Context
+import me.kavishdevar.librepods.services.LibrePodsService
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-class BatteryWidget : AppWidgetProvider()
+class BatteryWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        LibrePodsService.instance.value?.updateWidgets()
+    }
+}

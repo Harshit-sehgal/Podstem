@@ -339,19 +339,23 @@ class AppleDevice(
 
     fun startHeadTracking() = startHeadTracking(_settings.value.headTrackingInterval)
 
+    private var requestedInterval = POSTURE_INTERVAL
+
     private fun startHeadTracking(interval: Duration) {
+        requestedInterval = interval
         val sent = aacp.setSensorServiceReportInterval(motionServiceType, interval)
         if (sent) _state.update { it.copy(headTrackingState = BuddyState.WAITING) }
     }
 
     /**
      * The model and the firmware decide which sensor service to ask for. What was requested before
-     * they were known, or right after an update, may have gone to one that never answers.
+     * they were known, or right after an update, may have gone to one that never answers. The
+     * AirPods also ignore what is requested before the connection is initialized.
      */
     internal fun retrySensors() {
         if (state.value.hrmState == BuddyState.WAITING) startHr()
         if (state.value.headTrackingState == BuddyState.WAITING) {
-            startHeadTracking(if (postureMonitoring) POSTURE_INTERVAL else _settings.value.headTrackingInterval)
+            startHeadTracking(requestedInterval)
         }
     }
 
