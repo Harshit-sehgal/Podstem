@@ -11,8 +11,13 @@ class WavWriter(
 ) : AutoCloseable {
 
     companion object {
-        /** Length in seconds of a file written with the default format. */
-        fun seconds(file: File): Long = (file.length() - 44).coerceAtLeast(0) / (64_000 * 2)
+        /** Length in seconds of a file written by this class. */
+        fun seconds(file: File): Long = RandomAccessFile(file, "r").use {
+            if (it.length() <= 44) return 0
+            it.seek(28)
+            val bytesPerSecond = Integer.reverseBytes(it.readInt())
+            if (bytesPerSecond <= 0) 0 else (it.length() - 44) / bytesPerSecond
+        }
     }
 
     private val raf = try {
@@ -24,6 +29,10 @@ class WavWriter(
 
     init {
         writeHeader()
+    }
+
+    fun write(pcm: ShortArray) {
+        write(ByteArray(pcm.size * 2) { (pcm[it / 2].toInt() shr (it % 2 * 8)).toByte() })
     }
 
     fun write(pcm: ByteArray) {

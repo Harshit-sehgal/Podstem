@@ -10,12 +10,12 @@ class XposedRemotePrefImpl: XposedRemotePref {
 
     override fun getBoolean(key: String, def: Boolean): Boolean {
         val s = XposedServiceHolder.service ?: return def
-        return s.getRemotePreferences("app.budbridge").getBoolean(key, def)
+        return s.getRemotePreferences("app.podstem").getBoolean(key, def)
     }
 
     override fun putBoolean(key: String, value: Boolean) {
         val s = XposedServiceHolder.service ?: return
-        s.getRemotePreferences("app.budbridge")
+        s.getRemotePreferences("app.podstem")
             .edit { putBoolean(key, value) }
     }
 }

@@ -17,7 +17,7 @@ import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.data.app.LibrePodsIntents
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 
-private const val ACTION_SOUND = "app.budbridge.action.TOGGLE_SOUND"
+private const val ACTION_SOUND = "app.podstem.action.TOGGLE_SOUND"
 
 /** What a long press on the app's icon offers: the listening [modes] and the last background sound. */
 fun Context.publishShortcuts(modes: List<Int>) {

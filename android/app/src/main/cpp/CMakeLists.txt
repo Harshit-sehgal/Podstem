@@ -55,3 +55,30 @@ target_link_libraries(fluoride_hooks
         android
         log
 )
+
+add_library(voice_isolation SHARED
+        voice_isolation.cpp
+        rnnoise/celt_lpc.c
+        rnnoise/denoise.c
+        rnnoise/kiss_fft.c
+        rnnoise/nnet.c
+        rnnoise/nnet_default.c
+        rnnoise/parse_lpcnet_weights.c
+        rnnoise/pitch.c
+        rnnoise/rnn.c
+        rnnoise/rnnoise_data.c
+        rnnoise/rnnoise_tables.c
+)
+
+target_include_directories(voice_isolation PRIVATE rnnoise)
+
+# the weights are in res/raw/voice_isolation_model.bin
+target_compile_definitions(voice_isolation PRIVATE USE_WEIGHTS_FILE)
+
+# also in debug builds, where unoptimized it could not keep up with the microphone
+target_compile_options(voice_isolation PRIVATE -O3 -fvisibility=hidden)
+
+target_link_options(voice_isolation PRIVATE
+        -Wl,--strip-all
+        -Wl,--gc-sections
+)

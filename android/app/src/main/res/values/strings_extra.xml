@@ -86,6 +86,8 @@
     <string name="basic_mode_description">Battery levels, ear detection, popups, alerts, announcements and finding work on every phone. Noise control, press settings and head gestures need one of the versions above, or root.</string>
     <string name="widget_service_unavailable">The app isn\'t running. Open it once, then add the widget again.</string>
     <string name="grant_all">Grant all</string>
+    <string name="source_code">Source code and feedback</string>
+    <string name="source_code_description">Report a problem, suggest a feature or read the code on GitHub.</string>
     <string name="based_on_librepods">Based on LibrePods</string>
     <string name="based_on_librepods_description">Free software under the GNU GPL v3. Opens the original project on GitHub.</string>
     <string name="privacy_overview">Overview</string>
@@ -107,7 +109,7 @@
     <string name="delete_recording">Delete recording</string>
     <string name="delete_recording_description">The audio file is removed from this phone. This can\'t be undone.</string>
     <string name="battery_widget_label">AirPods battery</string>
-    <string name="listen">Live Listen and sounds</string>
+    <string name="listen">Listen and sounds</string>
     <string name="listen_description">Hear the room through your phone, play calming sounds, translate</string>
     <string name="live_listen">Live Listen</string>
     <string name="live_listen_description">Your phone becomes a microphone. Put it near the person who is speaking and hear them in your AirPods, also with the screen off.</string>
@@ -124,6 +126,8 @@
     <string name="sound_ocean">Ocean</string>
     <string name="sound_rain">Rain</string>
     <string name="sound_stream">Stream</string>
+    <string name="sound_night">Night</string>
+    <string name="sound_fire">Fire</string>
     <string name="stop">Stop</string>
     <string name="phone_features">From your phone</string>
     <string name="phone_features_description">These iPhone features exist on Android too. Each one opens the app or setting that has it.</string>
@@ -158,4 +162,37 @@
     <string name="time_left_minutes">About %1$d min left</string>
     <string name="time_left_hours">About %1$d h left</string>
     <string name="time_left_hours_minutes">About %1$d h %2$d min left</string>
+
+    <!-- adaptive -->
+    <string name="adaptive_level">Adaptive level</string>
+    <string name="adaptive_more_noise">More noise</string>
+    <string name="adaptive_less_noise">Less noise</string>
+    <string name="adaptive_level_more">Lets in more of the sounds around you, closer to Transparency.</string>
+    <string name="adaptive_level_balanced">Lets in quiet surroundings and turns down loud ones.</string>
+    <string name="adaptive_level_less">Blocks more of the sounds around you, closer to Noise Cancellation.</string>
+
+    <!-- voice isolation -->
+    <string name="voice_isolation">Voice Isolation</string>
+    <string name="voice_isolation_listen_description">Keeps voices and removes the noise around them.</string>
+    <string name="voice_isolation_recorder_description">Keeps your voice and removes the noise around you. Applies to new recordings.</string>
+
+    <!-- setup check -->
+    <string name="finish_setup">Finish setup</string>
+    <string name="finish_setup_description">Features you have switched on need these to work. Tap one to allow it.</string>
+    <string name="setup_battery">Run in the background</string>
+    <string name="setup_battery_description">Otherwise your phone may stop Podstem, and ear detection, alerts and stem actions stop with it.</string>
+    <string name="setup_notifications">Notification access</string>
+    <string name="setup_notifications_description">To announce messages, and to answer calls in apps such as WhatsApp with a nod.</string>
+    <string name="setup_accessibility">Accessibility access</string>
+    <string name="setup_accessibility_description">To press the shutter of your camera app from the stem.</string>
+    <string name="setup_overlay">Display over other apps</string>
+    <string name="setup_overlay_description">To show the connection popups and to open the assistant from the stem.</string>
+    <string name="setup_hide">Hide this</string>
+
+    <!-- assistant -->
+    <string name="assistant_try">Try the assistant</string>
+    <string name="assistant_try_description">Opens the assistant chosen in your phone\'s settings. If your phone asks which app to use, choose yours and tap Always. It may ask once more the first time you use it while the phone is locked.</string>
+    <string name="mode_when_worn">The AirPods switch modes only while you wear them. Your choice starts when you put one in.</string>
+    <string name="sleep_detection_description">Experimental: the AirPods take this setting, but it is not confirmed that they pause on Android. To be sure, set the sleep timer of a background sound.</string>
+    <string name="record_when_worn">Put an AirPod in to record. Their microphones are off until then.</string>
 </resources>

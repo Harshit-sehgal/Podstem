@@ -1,0 +1,3 @@
+RNNoise 0.2 (https://github.com/xiph/rnnoise/releases/tag/v0.2), see COPYING.
+Changed: the weights were moved from rnnoise_data.c to res/raw/voice_isolation_model.bin with
+write_weights.c, vec_neon.h includes common.h instead of the missing os_support.h, and rnnoise_model_from_buffer() sets model->file.

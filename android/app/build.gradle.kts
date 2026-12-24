@@ -77,8 +77,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.budbridge"
-        targetSdk = 37
+        applicationId = "app.podstem"
+        // Not 37: from there Android 17 ignores volume changes and mutes playback unless the service was
+        // started with the app on screen. After a reboot or an update it isn't, and Conversation
+        // Awareness, announcements and background sounds would silently do nothing.
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
     }
@@ -229,7 +232,7 @@ tasks.register<Copy>("collectReleaseArtifacts") {
         include("*.apk")
         rename(
             ".*\\.apk",
-            "LibrePods-FOSS-v${appVersionName}-${appVersionCode}-release.apk"
+            "Podstem-v${appVersionName}-${appVersionCode}-release.apk"
         )
     }
 
@@ -237,7 +240,7 @@ tasks.register<Copy>("collectReleaseArtifacts") {
         include("*.apk")
         rename(
             ".*\\.apk",
-            "LibrePods-FOSS-v${appVersionName}-${appVersionCode}-debug.apk"
+            "Podstem-v${appVersionName}-${appVersionCode}-debug.apk"
         )
     }
 

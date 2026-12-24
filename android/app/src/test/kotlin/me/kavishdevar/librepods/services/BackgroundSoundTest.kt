@@ -19,11 +19,13 @@ class BackgroundSoundTest {
         }
     }
 
+    private val noises = BackgroundSound.entries.filter { it.recording == null }
+
     private fun crossings(samples: List<Int>) = samples.zipWithNext().count { (a, b) -> (a < 0) != (b < 0) }
 
     @Test
     fun `every sound is audible, never clips and has no offset`() {
-        BackgroundSound.entries.forEach { sound ->
+        noises.forEach { sound ->
             val samples = left(sound)
             val rms = sqrt(samples.sumOf { it.toDouble() * it } / samples.size)
             assertTrue("$sound rms $rms", rms in 800.0..8000.0)
@@ -56,5 +58,23 @@ class BackgroundSoundTest {
         assertEquals(0.25f, sleepFade(15_000), 0.001f) // squared, so it sounds even
         assertEquals(0f, sleepFade(0), 0f)
         assertEquals(0f, sleepFade(-5), 0f)
+    }
+
+    @Test
+    fun `a recording goes round without a gap or a jump`() {
+        // a ramp: played end to start it would jump by its whole height
+        val frames = LOOP_FADE * 4
+        val pcm = ShortArray(frames * 2) { (it / 2 * 20_000L / frames).toInt().toShort() }
+        val loop = RecordingLoop(pcm)
+        val out = ShortArray(frames * 4)
+        val chunk = ShortArray(960)
+        for (at in out.indices step chunk.size) {
+            loop.fill(chunk)
+            chunk.copyInto(out, at, 0, minOf(chunk.size, out.size - at))
+        }
+        val left = out.filterIndexed { i, _ -> i % 2 == 0 }
+        val jump = left.zipWithNext().maxOf { (a, b) -> abs(a - b) }
+        assertTrue("jump $jump", jump < 20)
+        assertTrue("went round", left.zipWithNext().count { (a, b) -> b < a } > 100)
     }
 }

@@ -9,7 +9,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 data class AppleSettings(
-    val disconnectWhenNotWearing: Boolean = true, // disconnect_when_not_wearing
+    val disconnectWhenNotWearing: Boolean = false, // disconnect_when_not_wearing
 
     val earDetectionEnabled: Boolean = true,
 

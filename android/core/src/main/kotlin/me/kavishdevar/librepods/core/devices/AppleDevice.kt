@@ -289,14 +289,8 @@ class AppleDevice(
     }
 
     fun toggleListeningMode(modeBit: Int) {
-        val currentByte = state.value.controlStates[ControlCommandIdentifier.LISTENING_MODE_CONFIGS]?.get(0)?.toInt() ?: 0
-        val newValue = if ((currentByte and modeBit) != 0) {
-            val temp = currentByte and modeBit.inv()
-            if (countEnabledModes(temp) >= 2) temp else currentByte
-        } else {
-            currentByte or modeBit
-        }
-        setControlCommand(ControlCommandIdentifier.LISTENING_MODE_CONFIGS, newValue)
+        val modes = toggleStemMode(stemModes(state.value, metadata.value.model), modeBit)
+        setControlCommand(ControlCommandIdentifier.LISTENING_MODE_CONFIGS, modes)
     }
 
     fun setLongPressAction(side: String, action: StemAction) {
@@ -440,13 +434,4 @@ class AppleDevice(
     }
 
     fun sendRawPacket(data: ByteArray): Boolean = aacp.sendRawPacket(data)
-}
-
-private fun countEnabledModes(byteValue: Int): Int {
-    var count = 0
-    if ((byteValue and 0x01) != 0) count++
-    if ((byteValue and 0x02) != 0) count++
-    if ((byteValue and 0x04) != 0) count++
-    if ((byteValue and 0x08) != 0) count++
-    return count
 }

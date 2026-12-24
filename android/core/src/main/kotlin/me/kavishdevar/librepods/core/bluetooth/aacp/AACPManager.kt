@@ -62,6 +62,8 @@ import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.BatterySource
 import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.DeviceComponent
+import me.kavishdevar.librepods.core.devices.PendingMode
+import me.kavishdevar.librepods.core.devices.isWorn
 import me.kavishdevar.librepods.core.utils.HeadTracking
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -78,6 +80,8 @@ class AACPManager(private val device: AppleDevice) {
 
     private var readerJob: Job? = null
     private var initJob: Job? = null
+
+    private val pendingMode = PendingMode()
 
     private val rtBuddyManager = RTBuddyManager(::sendPacket)
 
@@ -356,6 +360,7 @@ class AACPManager(private val device: AppleDevice) {
                         aacpPackets = it.aacpPackets log earDetectionResponsePacket
                     )
                 }
+                pendingMode.takeDue(device.state.value.isWorn)?.let { sendControlCommand(ControlCommandIdentifier.LISTENING_MODE.value, it) }
             }
 
             MessageOpcode.CONVERSATION_AWARENESS -> {
@@ -610,6 +615,11 @@ class AACPManager(private val device: AppleDevice) {
                 }
             }
 
+            // nobody has documented what its five bytes say, so only log it: pausing on a guess could
+            // stop the music of someone who is awake
+            MessageOpcode.SLEEP_DETECTION_UPDATE ->
+                Log.i(TAG, "sleep detection: ${packet.copyOfRange(6, packet.size).toHexString()}")
+
             MessageOpcode.MAC_ADDRESS -> {
                 try {
                     val macAddress = packet.copyOfRange(6, 12).reversedArray().joinToString(":") { "%02X".format(it) }
@@ -648,6 +658,10 @@ class AACPManager(private val device: AppleDevice) {
         val controlCommand = ControlCommand(ControlCommandIdentifier.fromByte(identifier) ?: return false, value)
 
         val packet = ControlCommandPacket.create(controlCommand)
+
+        if (controlCommand.identifier == ControlCommandIdentifier.LISTENING_MODE) {
+            value.firstOrNull()?.let { pendingMode.chosen(it, device.state.value.isWorn) }
+        }
 
         device.updateState {
             it.copy(
@@ -1060,6 +1074,7 @@ class AACPManager(private val device: AppleDevice) {
         }
         Log.i(TAG, "disconnected")
         socket = null
+        pendingMode.clear()
         device.updateState {
             it.copy(
                 battery = it.battery.map { battery ->

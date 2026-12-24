@@ -485,7 +485,6 @@ object AirPodsSpecs {
             name = "Unknown AirPods",
             displayName = "Unknown AirPods",
             components = emptySet(),
-            genericIconName = "AirPodsMax",
             baseCapabilities = setOf(
                 BaseCapability.LISTENING_MODE,
                 BaseCapability.CONVERSATION_AWARENESS,

@@ -18,6 +18,7 @@
 
 package me.kavishdevar.librepods.presentation.screens.settings
 
+import me.kavishdevar.librepods.data.app.SOURCE_URL
 import android.os.Process
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
@@ -234,6 +235,15 @@ fun AppSettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             AppInfoCard(navigateToReleaseNotesScreen)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            StyledListItem(
+                contentText = stringResource(R.string.source_code),
+                supportingText = stringResource(R.string.source_code_description),
+                orientation = StyledListItemOrientation.Vertical,
+                onClick = { uriHandler.openUri(SOURCE_URL) },
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

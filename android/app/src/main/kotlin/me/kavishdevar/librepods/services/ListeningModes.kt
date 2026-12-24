@@ -35,6 +35,7 @@ fun listeningModeLabel(mode: Int): Int = when (mode) {
 }
 
 fun listeningModeIcon(mode: Int): Int = when (mode) {
+    1 -> R.drawable.ic_listening_off
     3 -> R.drawable.ic_transparency
     4 -> R.drawable.ic_adaptive
     else -> R.drawable.ic_noise_cancellation

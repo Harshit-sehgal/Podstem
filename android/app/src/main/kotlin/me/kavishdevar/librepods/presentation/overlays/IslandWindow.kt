@@ -34,16 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import me.kavishdevar.librepods.data.app.Design
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
@@ -72,7 +64,7 @@ class IslandWindow(
 ) {
     private var windowManager: WindowManager = context.getSystemService(WindowManager::class.java)
     private var composeView: ComposeView? = null
-    private var lifecycleOwner: IslandLifecycleOwner? = null
+    private var lifecycleOwner: OverlayLifecycleOwner? = null
 
     private var autoCloseHandler: Handler? = null
     private var autoCloseRunnable: Runnable? = null
@@ -120,15 +112,13 @@ class IslandWindow(
 
         updateWindowParams(islandState)
 
-        composeView?.let { view ->
-            if (view.parent != null) {
-                windowManager.removeView(view)
-            }
-        }
+        val wasVisible = isVisible
+        val state = islandState
+        cleanupAndRemoveView()
 
-        setupComposeView()
-
-        if (composeView?.parent == null) {
+        if (wasVisible) {
+            islandState = state
+            setupComposeView()
             val params = createLayoutParams(islandState)
             try {
                 lifecycleOwner?.start()
@@ -289,7 +279,7 @@ class IslandWindow(
         windowManager.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
 
     private fun setupComposeView() {
-        lifecycleOwner = IslandLifecycleOwner()
+        lifecycleOwner = OverlayLifecycleOwner()
 
         composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -389,29 +379,5 @@ class IslandWindow(
             lifecycleOwner = null
             islandState = IslandState.CLOSE
         }
-    }
-}
-
-private class IslandLifecycleOwner: LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
-    private val savedStateRegistryController = SavedStateRegistryController.create(this)
-    private val store = ViewModelStore()
-
-    override val lifecycle: Lifecycle
-        field = LifecycleRegistry(this)
-    override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
-    override val viewModelStore: ViewModelStore get() = store
-
-    fun start() {
-        savedStateRegistryController.performRestore(null)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-    }
-
-    fun stop() {
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        store.clear()
     }
 }

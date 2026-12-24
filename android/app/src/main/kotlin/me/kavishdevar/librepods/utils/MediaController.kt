@@ -25,6 +25,7 @@ import android.app.BroadcastOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.os.Build
@@ -33,6 +34,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import me.kavishdevar.librepods.services.otherMediaPlaying
+import me.kavishdevar.librepods.services.ListenService
 import me.kavishdevar.librepods.services.duckedVolume
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -116,7 +119,7 @@ object MediaController {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
             super.onPlaybackConfigChanged(configs)
             val now = SystemClock.uptimeMillis()
-            val isActive = audioManager.isMusicActive
+            val isActive = getMusicActive()
             Log.d("MediaController", "Playback config changed, iPausedTheMedia: $iPausedTheMedia, isActive: $isActive, pausedForOtherDevice: $pausedForOtherDevice, lastKnownIsMusicActive: $lastKnownIsMusicActive")
 
             if (!isActive && lastPlayWithReplay && now - lastPlayTime < 2500L) {
@@ -194,8 +197,8 @@ object MediaController {
             if (configs != null && !iPausedTheMedia) {
                 Log.d("MediaController", "User changed media state themselves; will wait for ear detection pause before auto-play")
                 handler.postDelayed({
-                    userPlayedTheMedia = audioManager.isMusicActive
-                    if (audioManager.isMusicActive) {
+                    userPlayedTheMedia = getMusicActive()
+                    if (getMusicActive()) {
                         pausedForOtherDevice = false
                     }
                 }, 7)
@@ -220,13 +223,17 @@ object MediaController {
     }
 
     @Synchronized
-    fun getMusicActive(): Boolean {
-        return audioManager.isMusicActive
-    }
+    fun getMusicActive(): Boolean = otherMediaPlaying(
+        musicActive = audioManager.isMusicActive,
+        mediaPlayers = audioManager.activePlaybackConfigurations.count {
+            it.audioAttributes.usage in setOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN)
+        },
+        ownPlaying = ListenService.active.value != null && !ListenService.paused.value
+    )
 
     @Synchronized
     fun sendPlayPause() {
-        if (audioManager.isMusicActive) {
+        if (getMusicActive()) {
             Log.d("MediaController", "Sending pause because music is active")
             sendPause()
         } else {
@@ -302,9 +309,9 @@ object MediaController {
 
     @Synchronized
     fun sendPause(force: Boolean = false) {
-        Log.d("MediaController", "Sending pause with iPausedTheMedia: $iPausedTheMedia, userPlayedTheMedia: $userPlayedTheMedia, isMusicActive: ${audioManager.isMusicActive}, force: $force")
-        if ((audioManager.isMusicActive) && (!userPlayedTheMedia || force)) {
-            iPausedTheMedia = if (force) audioManager.isMusicActive else true
+        Log.d("MediaController", "Sending pause with iPausedTheMedia: $iPausedTheMedia, userPlayedTheMedia: $userPlayedTheMedia, isMusicActive: ${getMusicActive()}, force: $force")
+        if ((getMusicActive()) && (!userPlayedTheMedia || force)) {
+            iPausedTheMedia = if (force) getMusicActive() else true
             userPlayedTheMedia = false
             dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
         }
@@ -322,7 +329,7 @@ object MediaController {
             userPlayedTheMedia = false
             dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
         }
-        if (!audioManager.isMusicActive) {
+        if (!getMusicActive()) {
             Log.d("MediaController", "Setting iPausedTheMedia to false")
             iPausedTheMedia = false
         }
@@ -351,7 +358,7 @@ object MediaController {
     fun startSpeaking(pause: Boolean) {
         if (initialVolume != null) return
         initialVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        if (pause && audioManager.isMusicActive) {
+        if (pause && getMusicActive()) {
             pausedForSpeech = true
             sendPause(force = true)
         }
@@ -371,10 +378,21 @@ object MediaController {
         }
     }
 
+    /** What a wired headset's button does when held: the system opens the voice assistant. */
+    fun holdHeadsetButton() {
+        val down = SystemClock.uptimeMillis()
+        fun key(action: Int, repeat: Int = 0, flags: Int = 0) = audioManager.dispatchMediaKeyEvent(
+            KeyEvent(down, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_HEADSETHOOK, repeat, 0, 0, 0, flags)
+        )
+        key(KeyEvent.ACTION_DOWN)
+        key(KeyEvent.ACTION_DOWN, repeat = 1, flags = KeyEvent.FLAG_LONG_PRESS)
+        key(KeyEvent.ACTION_UP)
+    }
+
     /** The wearer pressed play/pause on the AirPods. */
     @Synchronized
     fun togglePlayback() {
-        userPlayedTheMedia = !audioManager.isMusicActive
+        userPlayedTheMedia = !getMusicActive()
         iPausedTheMedia = false
         dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     }

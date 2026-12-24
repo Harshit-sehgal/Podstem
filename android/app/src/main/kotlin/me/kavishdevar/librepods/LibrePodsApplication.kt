@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.kavishdevar.librepods.audio.VoiceIsolationSettings
 import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.billing.BillingProviderFactory
 import me.kavishdevar.librepods.core.utils.GestureFeedback
@@ -91,6 +92,7 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
             }
         }
 
+        VoiceIsolationSettings.load(this)
         scope.launch { ListenService.remember(this@LibrePodsApplication) }
 
         BillingManager.provider = BillingProviderFactory.create(this)

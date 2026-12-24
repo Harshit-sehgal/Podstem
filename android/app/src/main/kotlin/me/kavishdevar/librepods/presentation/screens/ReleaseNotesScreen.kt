@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.presentation.screens
 
+import me.kavishdevar.librepods.data.app.SOURCE_URL
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -122,7 +123,7 @@ fun ReleaseNotesScreen(
             )
 
             val versionName = BuildConfig.VERSION_NAME.removeSuffix("-debug").removeSuffix("-play")
-            val url = "https://github.com/kavishdevar/librepods"
+            val url = SOURCE_URL
             val fullText = "${stringResource(R.string.version)} $versionName"
             val textColor = MaterialTheme.colorScheme.primary
 

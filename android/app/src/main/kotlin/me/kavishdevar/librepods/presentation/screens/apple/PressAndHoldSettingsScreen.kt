@@ -39,12 +39,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.services.listeningModes
 import me.kavishdevar.librepods.services.allowOff
 import me.kavishdevar.librepods.R
-import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.BaseCapability
+import me.kavishdevar.librepods.core.devices.stemModes
 import me.kavishdevar.librepods.core.data.StemAction
 import me.kavishdevar.librepods.presentation.components.primitives.StyledButton
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
@@ -143,10 +144,20 @@ fun LongPress(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
+            if (longPressAction == StemAction.DIGITAL_ASSISTANT) {
+                Spacer(modifier = Modifier.height(16.dp))
+                StyledList(description = stringResource(R.string.assistant_try_description)) {
+                    styledListItem(
+                        contentText = stringResource(R.string.assistant_try),
+                        onClick = { LibrePodsService.instance.value?.openAssistant() }
+                    )
+                }
+            }
+
             if (longPressAction == StemAction.CYCLE_listening_mode_MODES) {
                 Spacer(modifier = Modifier.height(32.dp))
 
-                val currentByte = state.controlStates[ControlCommandIdentifier.LISTENING_MODE_CONFIGS]?.get(0)?.toInt() ?: 0
+                val currentByte = stemModes(state, uiState.metadata.model)
 
                 StyledList(
                     title = stringResource(R.string.listening_mode),
@@ -163,7 +174,7 @@ fun LongPress(
                             orientation = StyledListItemOrientation.Vertical,
                             leadingContent = {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_noise_cancellation),
+                                    painter = painterResource(R.drawable.ic_listening_off),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier

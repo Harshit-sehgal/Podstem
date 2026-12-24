@@ -44,7 +44,8 @@ class NotificationAnnouncerService : NotificationListenerService() {
         val audible = !rankingMap.getRanking(sbn.key, ranking) ||
             (ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT && ranking.matchesInterruptionFilter())
 
-        if (isIncomingCall(notification)) {
+        // the phone app needn't offer its answer button in a form we can read
+        if (isIncomingCall(notification) || (service.isCallRinging && isPhoneApp(sbn.packageName))) {
             if (settings.announceCalls && audible) announce(sbn, withText = false)
             if (sbn.key != ringingKey && !isPhoneApp(sbn.packageName)) {
                 ringingKey = sbn.key
@@ -109,7 +110,8 @@ class NotificationAnnouncerService : NotificationListenerService() {
         notification.extras.getParcelable(Notification.EXTRA_DECLINE_INTENT, PendingIntent::class.java)
 
     private fun isPhoneApp(app: String) =
-        app == getSystemService(TelecomManager::class.java)?.defaultDialerPackage || app == "com.android.server.telecom"
+        app == getSystemService(TelecomManager::class.java)?.defaultDialerPackage ||
+            app == "com.android.server.telecom" || app == "com.samsung.android.incallui"
 
     private fun answer(notification: Notification, accept: Boolean) {
         val intent = (if (accept) answerIntent(notification) else declineIntent(notification)) ?: return

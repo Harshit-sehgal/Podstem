@@ -28,6 +28,7 @@ import androidx.core.net.toUri
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import me.kavishdevar.librepods.audio.VoiceIsolationSettings
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItemOrientation
@@ -91,6 +92,14 @@ fun ListenRoute(viewModel: AppleViewModel, navigateBack: (() -> Unit)?) {
                     independent = true
                 )
             }
+
+            val isolating by VoiceIsolationSettings.liveListen.collectAsState()
+            StyledToggle(
+                label = stringResource(R.string.voice_isolation),
+                description = stringResource(R.string.voice_isolation_listen_description),
+                checked = isolating,
+                onCheckedChange = { VoiceIsolationSettings.setLiveListen(context, it) }
+            )
 
             StyledList(
                 title = stringResource(R.string.background_sounds),

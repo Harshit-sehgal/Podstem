@@ -30,6 +30,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,15 +72,19 @@ import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.format
+import me.kavishdevar.librepods.core.devices.isWorn
 import me.kavishdevar.librepods.data.app.Design
 import me.kavishdevar.librepods.data.app.DesignSystem
+import me.kavishdevar.librepods.presentation.components.apple.AdaptiveStrengthSlider
 import me.kavishdevar.librepods.presentation.components.apple.AboutCard
 import me.kavishdevar.librepods.presentation.components.apple.AudioSettings
 import me.kavishdevar.librepods.presentation.components.apple.BatteryView
 import me.kavishdevar.librepods.presentation.components.apple.CallControlSettings
 import me.kavishdevar.librepods.presentation.components.apple.ConnectionSettings
 import me.kavishdevar.librepods.presentation.components.apple.HearingHealthSettings
+import me.kavishdevar.librepods.presentation.components.apple.ModeWhenWornNote
 import me.kavishdevar.librepods.presentation.components.apple.NoiseControlSettings
+import me.kavishdevar.librepods.presentation.components.apple.SetupCheck
 import me.kavishdevar.librepods.presentation.components.apple.PressAndHoldSettings
 import me.kavishdevar.librepods.presentation.components.primitives.StyledButton
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItem
@@ -289,6 +294,8 @@ fun AppleSettingsScreen(
                 }
             }
 
+            item(key = "setup") { SetupCheck(settings) }
+
             item(key = "spacer_name") { Spacer(modifier = Modifier.height(16.dp)) }
             item(key = "name") {
                 StyledListItem(
@@ -347,7 +354,7 @@ fun AppleSettingsScreen(
                     }
                     item(key = "listening_mode") {
                         NoiseControlSettings(
-                            modifier = Modifier.height(100.dp),
+                            modifier = if (LocalDesign.current.system == DesignSystem.Material) Modifier else Modifier.height(100.dp),
                             showOffListeningMode = 1 in listeningModes(metadata.model, state.allowOff),
                             showAdaptive = baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO),
                             noiseControlModeValue = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() ?: 3,
@@ -365,10 +372,12 @@ fun AppleSettingsScreen(
                         )
                     }
 
+                    if (!state.isWorn) item(key = "mode_when_worn") { ModeWhenWornNote() }
+
                     if (baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO)) {
                         item(key = "adaptive_strength") {
                             AnimatedVisibility(
-                                visible = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() == 4 && design.system == DesignSystem.Material,
+                                visible = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() == 4,
                                 enter = remember {
                                     fadeIn() + slideInVertically()
                                 },
@@ -376,39 +385,14 @@ fun AppleSettingsScreen(
                                     fadeOut() + slideOutVertically()
                                 }
                             ) {
-                                val sliderValue = remember {
-                                    mutableFloatStateOf(
-                                        100f - (state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(
-                                            0
-                                        )?.toFloat() ?: 50f)
+                                Column {
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    AdaptiveStrengthSlider(
+                                        strength = state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(0)?.toInt() ?: 50,
+                                        onStrengthChanged = { setControlCommandInt(ControlCommandIdentifier.AUTO_ANC_STRENGTH, it) },
+                                        enabled = uiState.isPremium
                                     )
                                 }
-
-                                LaunchedEffect(sliderValue) {
-                                    snapshotFlow { sliderValue.floatValue }
-                                        .drop(1) // opening the screen is not a change
-                                        .debounce(100.milliseconds)
-                                        .collect { value ->
-                                            setControlCommandInt(
-                                                ControlCommandIdentifier.AUTO_ANC_STRENGTH,
-                                                (100 - value).toInt()
-                                            )
-                                        }
-                                }
-
-                                StyledSlider(
-                                    value = sliderValue.floatValue,
-                                    onValueChange = { sliderValue.floatValue = it },
-                                    valueRange = 0f..100f,
-                                    snapPoints = listOf(0f, 50f, 100f),
-                                    startImageVector = LocalIcons.current.SpeakerMin,
-                                    endImageVector = LocalIcons.current.SpeakerMax,
-                                    independent = true,
-                                    description = stringResource(R.string.adaptive_audio_description),
-                                    enabled = uiState.isPremium
-                                )
-
-                                Spacer(modifier = Modifier.height(16.dp))
                             }
                         }
                     }
@@ -596,6 +580,7 @@ fun AppleSettingsScreen(
                         val id = ControlCommandIdentifier.SLEEP_DETECTION_CONFIG
                         StyledToggle(
                             label = stringResource(R.string.sleep_detection),
+                            description = stringResource(R.string.sleep_detection_description),
                             checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
                             onCheckedChange = { setControlCommandBoolean(id, it) },
                             enabled = uiState.isPremium

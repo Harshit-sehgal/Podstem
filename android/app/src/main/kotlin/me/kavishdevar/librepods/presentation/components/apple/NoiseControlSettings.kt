@@ -107,6 +107,17 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.milliseconds
 
+/** Shown while the AirPods would ignore a new listening mode. */
+@Composable
+fun ModeWhenWornNote(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.mode_when_worn),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
 @Composable
 fun NoiseControlSettings(
     modifier: Modifier = Modifier,
@@ -116,7 +127,8 @@ fun NoiseControlSettings(
     onNoiseControlModeChanged: (Int) -> Unit,
     adaptiveStrength: Int = 0,
     onAdaptiveStrengthChanged: (Int) -> Unit,
-    showLabels: Boolean = true
+    showLabels: Boolean = true,
+    showNames: Boolean = showLabels
 ) {
     val design = LocalDesign.current
 
@@ -129,7 +141,7 @@ fun NoiseControlSettings(
                         Triple(
                             NoiseControlMode.OFF,
                             R.string.off,
-                            R.drawable.ic_noise_cancellation
+                            R.drawable.ic_listening_off
                         )
                     )
                 }
@@ -199,13 +211,13 @@ fun NoiseControlSettings(
                             ) {
                                 Icon(
                                     bitmap = ImageBitmap.imageResource(iconRes),
-                                    contentDescription = if (showLabels) null else stringResource(labelRes),
+                                    contentDescription = if (showNames) null else stringResource(labelRes),
                                     modifier = Modifier.size(42.dp),
                                     tint = if (selectedMode == mode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
-                            if (showLabels) {
+                            if (showNames) {
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = stringResource(labelRes),
@@ -415,7 +427,7 @@ fun NoiseControlSettings(
                                 exit = fadeOut()
                             ){
                                 Icon(
-                                    bitmap = ImageBitmap.imageResource(R.drawable.ic_noise_cancellation),
+                                    bitmap = ImageBitmap.imageResource(R.drawable.ic_listening_off),
                                     contentDescription = null,
                                     modifier = Modifier.size(36.dp),
                                     tint = MaterialTheme.colorScheme.onSurface
@@ -729,7 +741,8 @@ fun NoiseControlSettings(
                 ) {
                     val imageBitmap = ImageBitmap.imageResource(
                         when (noiseControlModeValue) {
-                            1,2 -> R.drawable.ic_noise_cancellation
+                            1 -> R.drawable.ic_listening_off
+                            2 -> R.drawable.ic_noise_cancellation
                             3 -> R.drawable.ic_transparency
                             4 -> R.drawable.ic_adaptive
                             else -> R.drawable.ic_adaptive

@@ -66,7 +66,8 @@ import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.audio.EldDecoder
-import me.kavishdevar.librepods.audio.WavWriter
+import me.kavishdevar.librepods.audio.RecordingWriter
+import me.kavishdevar.librepods.audio.VoiceIsolationSettings
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.AppleEvent
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
@@ -90,6 +91,7 @@ import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.core.devices.format
 import me.kavishdevar.librepods.core.devices.hasSameState
+import me.kavishdevar.librepods.core.devices.stemModes
 import me.kavishdevar.librepods.core.utils.PostureTracker
 import me.kavishdevar.librepods.core.utils.redactMac
 import me.kavishdevar.librepods.data.app.LibrePodsIntents
@@ -138,7 +140,7 @@ class LibrePodsService: Service() {
 
     private val heartRateBatch = HeartRateBatch()
     private var heartRateAlertShown = false
-    private val wavWriters = ConcurrentHashMap<Recording, WavWriter>()
+    private val wavWriters = ConcurrentHashMap<Recording, RecordingWriter>()
 
     private val appleRepository by lazy {
         (application as LibrePodsApplication).appleRepository
@@ -268,7 +270,9 @@ class LibrePodsService: Service() {
         gestureDevice = null
     }
 
-    private var isCallRinging = false
+    @Volatile
+    var isCallRinging = false
+        private set
     private var telephonyRegistered = false
 
     private val telephonyCallback = object: TelephonyCallback(), TelephonyCallback.CallStateListener {
@@ -749,10 +753,30 @@ class LibrePodsService: Service() {
                 if (LibrePodsAccessibilityService.instance.value?.pressShutter() != true) Log.w(TAG, "no shutter button found")
             }
             StemEffect.BACKGROUND_SOUND -> findAudioOutput(device)?.let { ListenService.toggleSound(this, it) }
-            StemEffect.ASSISTANT -> try {
-                startActivity(Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            StemEffect.ASSISTANT -> openAssistant()
+        }
+    }
+
+    fun openAssistant() {
+        fun handlers(action: String) = packageManager
+            .queryIntentActivities(Intent(action), PackageManager.MATCH_DEFAULT_ONLY)
+            .map { it.activityInfo.packageName }
+
+        val default = try {
+            Settings.Secure.getString(contentResolver, "assistant")?.substringBefore('/')
+        } catch (e: SecurityException) {
+            Log.w(TAG, "can't read which assistant is chosen", e)
+            null
+        }
+        val launch = assistantLaunch(default, handlers(Intent.ACTION_VOICE_COMMAND), handlers(Intent.ACTION_ASSIST))
+        Log.i(TAG, "opening the assistant: $launch (default: $default)")
+        when {
+            launch == null -> {}
+            launch.byVoice -> MediaController.holdHeadsetButton()
+            else -> try {
+                startActivity(Intent(Intent.ACTION_ASSIST).setPackage(launch.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: Exception) {
-                Log.e(TAG, "no assistant to start", e)
+                Log.e(TAG, "can't start the assistant", e)
             }
         }
     }
@@ -760,7 +784,7 @@ class LibrePodsService: Service() {
     fun cycleListeningMode(device: AppleDevice) {
         val states = device.state.value.controlStates
         val offered = listeningModes(device).fold(0) { bits, mode -> bits or (1 shl (mode - 1)) }
-        val enabled = (states[ControlCommandIdentifier.LISTENING_MODE_CONFIGS]?.getOrNull(0)?.toInt() ?: 0) and offered
+        val enabled = stemModes(device.state.value, device.metadata.value.model) and offered
         val current = states[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() ?: 0
         device.setControlCommand(ControlCommandIdentifier.LISTENING_MODE, nextListeningMode(current, enabled))
     }
@@ -1084,10 +1108,10 @@ class LibrePodsService: Service() {
                     } else if (!previousState.recordingState.isRecording && state.recordingState.isRecording) {
                         state.recordingState.recording?.let { recording ->
                             try {
-                                val wavWriter = WavWriter(recording.file)
+                                val wavWriter = RecordingWriter(this@LibrePodsService, recording.file, isolate = VoiceIsolationSettings.recorder.value)
                                 wavWriters[recording] = wavWriter
                             } catch (e: Exception) {
-                                Log.e(TAG, "Failed to create WavWriter for recording: ${recording.file}", e)
+                                Log.e(TAG, "Failed to create a writer for recording: ${recording.file}", e)
                             }
                         }
                     } else {
@@ -1491,6 +1515,9 @@ class LibrePodsService: Service() {
             Log.i(TAG, "User put in at least one component, showing island.")
         }
 
+        // like media: taking a bud out pauses it, putting one back goes on
+        ListenService.paused.value = new == EarPresence.NONE || old == EarPresence.FULL
+
         if (new == EarPresence.NONE && appDataRepository.settings.value.islandSettings.keepCompactVisible) {
             islandWindow.close()
         }
@@ -1517,7 +1544,8 @@ class LibrePodsService: Service() {
                 if (MediaController.getMusicActive()) {
                     MediaController.userPlayedTheMedia = true
                 }
-                if (new == EarPresence.PARTIAL) {
+                // with the audio still connected there is no connection to wait for
+                if (new == EarPresence.PARTIAL || isAudioOutput(device)) {
                     MediaController.sendPlay()
                     MediaController.iPausedTheMedia = false
                 }

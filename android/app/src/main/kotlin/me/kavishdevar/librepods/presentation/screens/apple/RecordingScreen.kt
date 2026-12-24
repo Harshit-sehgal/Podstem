@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.presentation.screens.apple
 
+import me.kavishdevar.librepods.core.devices.isWorn
 import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
@@ -21,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import me.kavishdevar.librepods.presentation.components.primitives.StyledToggle
 import me.kavishdevar.librepods.presentation.components.primitives.StyledConfirmationDialog
 import me.kavishdevar.librepods.presentation.icons.LocalIcons
 import androidx.compose.material3.Text
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.audio.VoiceIsolationSettings
 import me.kavishdevar.librepods.audio.WavWriter
 import me.kavishdevar.librepods.core.data.recording.Recording
 import me.kavishdevar.librepods.presentation.components.primitives.StyledButton
@@ -286,7 +289,28 @@ fun RecordingScreen(
                 }
             }
 
+            if (!state.recordingState.isRecording) {
+                val isolating by VoiceIsolationSettings.recorder.collectAsState()
+                StyledToggle(
+                    label = stringResource(R.string.voice_isolation),
+                    description = stringResource(R.string.voice_isolation_recorder_description),
+                    checked = isolating,
+                    onCheckedChange = { VoiceIsolationSettings.setRecorder(context, it) }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+            val canRecord = state.isWorn || state.recordingState.isRecording
+            if (!canRecord) {
+                Text(
+                    text = stringResource(R.string.record_when_worn),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
             StyledButton(
+                enabled = canRecord,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = if (state.recordingState.isRecording) {
                     stopRecording

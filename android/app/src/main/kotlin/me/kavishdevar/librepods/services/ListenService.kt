@@ -31,13 +31,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.audio.VoiceIsolation
+import me.kavishdevar.librepods.audio.VoiceIsolationSettings
+import me.kavishdevar.librepods.audio.decodeRecording
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "ListenService"
 private const val EXTRA_SOUND = "sound"
 private const val EXTRA_OUTPUT = "output"
-private const val ACTION_STOP = "app.budbridge.STOP_LISTENING"
+private const val ACTION_STOP = "app.podstem.STOP_LISTENING"
 private const val CHANNEL = "listen"
 private const val NOTIFICATION = 4711
 
@@ -67,6 +70,9 @@ class ListenService : Service() {
 
         /** Ends the background sound; null lets it go on until stopped. */
         val sleepTimer = MutableStateFlow<SleepTimer?>(null)
+
+        /** Set while the wearer has taken a bud out. */
+        val paused = MutableStateFlow(false)
 
         /** Restores the choices above and keeps them from now on, all but the timer. */
         suspend fun remember(context: Context) {
@@ -143,6 +149,7 @@ class ListenService : Service() {
             return START_NOT_STICKY
         }
         stopPlaying()
+        paused.value = false
         _active.value = what
         if (what is Listening.Sound) lastSound.value = what.sound
         else sleepTimer.value = null // it only ends sounds, and would be over by the next one
@@ -195,12 +202,18 @@ class ListenService : Service() {
             when (what) {
                 Listening.Room -> playRoom(track, output, chunk)
                 is Listening.Sound -> {
-                    val generator = SoundGenerator(what.sound)
+                    val endless = what.sound.recording?.let { RecordingLoop(decodeRecording(this, it)) } ?: SoundGenerator(what.sound)
                     while (keepsPlaying(track, output)) {
                         val fade = sleepFade(sleepTimer.value?.let { it.endsAt - SystemClock.elapsedRealtime() })
                         if (fade == 0f) break
+                        if (paused.value) {
+                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
+                            Thread.sleep(100)
+                            continue
+                        }
+                        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
                         track.setVolume(soundVolume.value * fade)
-                        generator.fill(chunk)
+                        endless.fill(chunk)
                         if (track.write(chunk, 0, chunk.size) < 0) break
                     }
                 }
@@ -224,11 +237,15 @@ class ListenService : Service() {
             recorder.preferredDevice = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
                 .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
             recorder.startRecording()
-            while (keepsPlaying(track, output)) {
-                val count = recorder.read(mono, 0, mono.size)
-                if (count < 0) break
-                boost(mono, count, gain.value, out)
-                if (track.write(out, 0, count * 2) < 0) break
+            VoiceIsolation(this).use { isolation ->
+                while (keepsPlaying(track, output)) {
+                    val count = recorder.read(mono, 0, mono.size)
+                    if (count < 0) break
+                    if (paused.value) continue
+                    if (count == mono.size && VoiceIsolationSettings.liveListen.value) isolation.processFrame(mono)
+                    boost(mono, count, gain.value, out)
+                    if (track.write(out, 0, count * 2) < 0) break
+                }
             }
         } finally {
             recorder.release()

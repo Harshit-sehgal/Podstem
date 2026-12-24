@@ -24,9 +24,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val TAG = "LibrePodsHook"
 
 const val HFP_XAPL_FIX_PREF = "hfp_xapl_fix"
-const val ACTION_DISPATCH_MEDIA_KEY = "app.budbridge.DISPATCH_MEDIA_KEY"
+const val ACTION_DISPATCH_MEDIA_KEY = "app.podstem.DISPATCH_MEDIA_KEY"
 const val EXTRA_MEDIA_KEY_CODE = "keyCode"
-private const val LIBREPODS_PACKAGE = "app.budbridge"
+private const val LIBREPODS_PACKAGE = "app.podstem"
 private val ALLOWED_MEDIA_KEY_CODES = setOf(
     KeyEvent.KEYCODE_MEDIA_PLAY,
     KeyEvent.KEYCODE_MEDIA_PAUSE,
@@ -88,7 +88,7 @@ class KotlinModule: XposedModule() {
                         return
                     }
 
-                    val remotePrefValue = getRemotePreferences("app.budbridge").getBoolean("vendor_id_hook", false)
+                    val remotePrefValue = getRemotePreferences("app.podstem").getBoolean("vendor_id_hook", false)
                     log(Log.INFO, TAG, "sdp hook enabled (remote pref): $remotePrefValue")
                     NativeBridge.setSdpHook(remotePrefValue)
                     log(Log.INFO, TAG, "Native library loaded successfully")
@@ -189,7 +189,7 @@ class KotlinModule: XposedModule() {
                 )
                 return
             }
-            val prefs = getRemotePreferences("app.budbridge")
+            val prefs = getRemotePreferences("app.podstem")
             for (method in targets) {
                 val stringIndex = method.parameterTypes.indexOf(String::class.java)
                 hook(method).intercept { chain ->
@@ -233,7 +233,7 @@ class KotlinModule: XposedModule() {
                     }
 
                     val uri = iconUri.toUri()
-                    if (!uri.toString().startsWith("android.resource://app.budbridge")) {
+                    if (!uri.toString().startsWith("android.resource://app.podstem")) {
                         return@intercept chain.proceed()
                     }
 

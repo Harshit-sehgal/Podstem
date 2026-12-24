@@ -64,6 +64,19 @@ fun stemEffect(press: StemPressType, bud: StemPressBud, settings: AppleSettings,
     }
 }
 
+/** Which app is the assistant, and whether it is one that listens for a headset's button. */
+data class AssistantLaunch(val byVoice: Boolean, val packageName: String)
+
+/**
+ * A voice assistant (Google, Bixby) has to be started by the system: Google turns away other apps
+ * that ask for it. One without a voice command, such as Claude or ChatGPT, is opened by name.
+ */
+fun assistantLaunch(default: String?, voice: List<String>, assist: List<String>): AssistantLaunch? = when {
+    default in voice -> AssistantLaunch(true, default!!)
+    default in assist -> AssistantLaunch(false, default!!)
+    else -> voice.firstOrNull()?.let { AssistantLaunch(true, it) } ?: assist.firstOrNull()?.let { AssistantLaunch(false, it) }
+}
+
 private val listeningModeCycle = listOf(1, 3, 4, 2) // off, transparency, adaptive, noise cancellation
 private const val DEFAULT_ENABLED_MODES = 0x02 or 0x04
 
@@ -97,6 +110,10 @@ fun batteryAlerts(previous: Set<Battery>, current: Set<Battery>): List<BatteryAl
         else -> null
     }
 }
+
+/** Whether an app other than ours plays: a background sound of our own also counts as music to Android. */
+fun otherMediaPlaying(musicActive: Boolean, mediaPlayers: Int, ownPlaying: Boolean): Boolean =
+    musicActive && (!ownPlaying || mediaPlayers > 1)
 
 /**
  * The volume to lower media to while the wearer talks. [percent] is a share of the current volume
@@ -168,3 +185,17 @@ fun findShutter(buttons: List<ScreenButton>, width: Int, height: Int): ScreenBut
                     abs(button.width - button.height) < button.width * 0.15
             }
             .maxByOrNull { it.width }
+
+/** What Android only gives from its settings, one app at a time. */
+enum class Access { BATTERY, NOTIFICATIONS, ACCESSIBILITY, OVERLAY }
+
+/** Without these, features that are switched on silently do nothing. */
+fun missingAccess(settings: AppleSettings, granted: Set<Access>): Set<Access> = buildSet {
+    add(Access.BATTERY)
+    if (settings.headGesturesEnabled || settings.announceCalls || settings.announceMessages || settings.announceReminders) add(Access.NOTIFICATIONS)
+    if (settings.cameraRemote != null) add(Access.ACCESSIBILITY)
+    if (
+        settings.showIslandPopup || settings.showBottomSheetPopup ||
+        StemAction.DIGITAL_ASSISTANT in setOf(settings.leftLongPressAction, settings.rightLongPressAction)
+    ) add(Access.OVERLAY)
+} - granted

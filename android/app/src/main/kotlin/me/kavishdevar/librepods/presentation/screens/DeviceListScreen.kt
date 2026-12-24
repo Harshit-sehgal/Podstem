@@ -65,6 +65,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.kavishdevar.librepods.presentation.components.apple.AdaptiveStrengthSlider
 import me.kavishdevar.librepods.services.listeningModes
 import me.kavishdevar.librepods.services.allowOff
 import me.kavishdevar.librepods.R
@@ -78,7 +79,9 @@ import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
+import me.kavishdevar.librepods.core.devices.isWorn
 import me.kavishdevar.librepods.data.app.DesignSystem
+import me.kavishdevar.librepods.presentation.components.apple.ModeWhenWornNote
 import me.kavishdevar.librepods.presentation.components.apple.NoiseControlSettings
 import me.kavishdevar.librepods.presentation.components.primitives.StyledIconButton
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
@@ -544,7 +547,7 @@ fun DeviceListScreen(
                                             styledListItem(
                                                 content = {
                                                     NoiseControlSettings(
-                                                        modifier = Modifier.padding(vertical = 8.dp).height(64.dp),
+                                                        modifier = Modifier.padding(vertical = 8.dp).then(if (LocalDesign.current.system == DesignSystem.Material) Modifier else Modifier.height(64.dp)),
                                                         showOffListeningMode = 1 in listeningModes(deviceMetadata.model, deviceState.allowOff),
                                                         showAdaptive = AirPodsSpecs.getSpec(deviceMetadata.model).baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO),
                                                         noiseControlModeValue = deviceState.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() ?: 2,
@@ -565,7 +568,26 @@ fun DeviceListScreen(
                                                                 )
                                                             }
                                                         },
-                                                        showLabels = false
+                                                        showLabels = false,
+                                                        showNames = true
+                                                    )
+                                                }
+                                            )
+                                            if (!deviceState.isWorn) styledListItem(content = { ModeWhenWornNote() })
+                                        }
+                                        if (
+                                            AirPodsSpecs.getSpec(deviceMetadata.model).baseCapabilities.contains(BaseCapability.ADAPTIVE_AUDIO) &&
+                                            deviceState.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() == 4
+                                        ) {
+                                            styledListItem(
+                                                content = {
+                                                    AdaptiveStrengthSlider(
+                                                        strength = deviceState.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(0)?.toInt() ?: 50,
+                                                        onStrengthChanged = {
+                                                            CoroutineScope(Dispatchers.IO).launch {
+                                                                (device as AppleDevice).setControlCommand(ControlCommandIdentifier.AUTO_ANC_STRENGTH, it)
+                                                            }
+                                                        }
                                                     )
                                                 }
                                             )

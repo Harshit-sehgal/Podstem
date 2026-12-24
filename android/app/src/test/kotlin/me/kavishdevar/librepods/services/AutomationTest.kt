@@ -138,4 +138,45 @@ class AutomationTest {
         val spoken = ScreenButton(id = null, label = "Take photo", left = 0, top = 0, right = 50, bottom = 50)
         assertEquals(spoken, findShutter(listOf(gallery, spoken), width = 1080, height = 2400))
     }
+
+    @Test
+    fun `the assistant the phone is set to use is asked by name`() {
+        val voice = listOf("google", "bixby")
+        val assist = listOf("google", "claude")
+        assertEquals(AssistantLaunch(byVoice = true, "bixby"), assistantLaunch("bixby", voice, assist))
+        assertEquals(AssistantLaunch(byVoice = false, "claude"), assistantLaunch("claude", voice, assist))
+    }
+
+    @Test
+    fun `without a usable default any assistant is better than none`() {
+        assertEquals(AssistantLaunch(byVoice = true, "google"), assistantLaunch(null, listOf("google", "bixby"), emptyList()))
+        assertEquals(AssistantLaunch(byVoice = false, "claude"), assistantLaunch("gone", emptyList(), listOf("claude")))
+        assertEquals(null, assistantLaunch("gone", emptyList(), emptyList()))
+    }
+
+    @Test
+    fun `our own sound does not count as music to pause and start again`() {
+        assertTrue(otherMediaPlaying(musicActive = true, mediaPlayers = 1, ownPlaying = false))
+        assertFalse(otherMediaPlaying(musicActive = true, mediaPlayers = 1, ownPlaying = true))
+        assertTrue(otherMediaPlaying(musicActive = true, mediaPlayers = 2, ownPlaying = true))
+        assertFalse(otherMediaPlaying(musicActive = false, mediaPlayers = 0, ownPlaying = false))
+    }
+
+    @Test
+    fun `only access that a switched on feature needs is asked for`() {
+        val nothing = AppleSettings(headGesturesEnabled = false, showIslandPopup = false, showBottomSheetPopup = false)
+        assertEquals(setOf(Access.BATTERY), missingAccess(nothing, granted = emptySet()))
+        assertEquals(emptySet<Access>(), missingAccess(nothing, granted = setOf(Access.BATTERY)))
+        assertEquals(
+            setOf(Access.NOTIFICATIONS, Access.ACCESSIBILITY, Access.OVERLAY),
+            missingAccess(
+                nothing.copy(announceMessages = true, cameraRemote = StemPressType.SINGLE_PRESS, showIslandPopup = true),
+                granted = setOf(Access.BATTERY)
+            )
+        )
+        // calls in other apps can only be answered through their notification
+        assertEquals(setOf(Access.NOTIFICATIONS), missingAccess(nothing.copy(headGesturesEnabled = true), granted = setOf(Access.BATTERY)))
+        // the assistant opens from the background, which Android allows with the overlay permission
+        assertEquals(setOf(Access.OVERLAY), missingAccess(nothing.copy(leftLongPressAction = StemAction.DIGITAL_ASSISTANT), granted = setOf(Access.BATTERY)))
+    }
 }
