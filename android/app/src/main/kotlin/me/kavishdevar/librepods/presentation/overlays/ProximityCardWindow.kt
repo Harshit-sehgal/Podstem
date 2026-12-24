@@ -209,7 +209,8 @@ class ProximityCardWindow(
     }
 
     private fun setupComposeView() {
-        lifecycleOwner = OverlayLifecycleOwner()
+        val owner = OverlayLifecycleOwner()
+        lifecycleOwner = owner
 
         composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -217,6 +218,7 @@ class ProximityCardWindow(
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
+            useOverlayFrameClock(owner)
 
             setContent {
                 val darkTheme = when (currentAppSettings.nightMode) {

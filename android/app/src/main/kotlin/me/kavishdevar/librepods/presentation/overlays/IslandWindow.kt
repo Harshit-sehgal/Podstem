@@ -279,7 +279,8 @@ class IslandWindow(
         windowManager.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
 
     private fun setupComposeView() {
-        lifecycleOwner = OverlayLifecycleOwner()
+        val owner = OverlayLifecycleOwner()
+        lifecycleOwner = owner
 
         composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -287,6 +288,7 @@ class IslandWindow(
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
+            useOverlayFrameClock(owner)
 
             setContent {
                 val darkTheme = when (currentAppSettings.nightMode) {
