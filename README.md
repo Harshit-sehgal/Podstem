@@ -4,6 +4,10 @@
 heart rate and more, without an iPhone. Free, open source, no ads, no account and no internet
 permission.
 
+Podstem is a fork of [LibrePods](https://github.com/kavishdevar/librepods) by Kavish Devar and
+contributors, who worked out how AirPods talk and wrote most of the code here. See
+[what this fork adds](#what-podstem-adds-to-librepods).
+
 [Download the latest beta](https://github.com/Harshit-sehgal/Podstem/releases) ·
 [Report a problem](https://github.com/Harshit-sehgal/Podstem/issues/new/choose) ·
 [GPL-3.0](LICENSE)
@@ -17,6 +21,10 @@ permission.
 > [!IMPORTANT]
 > This is a beta, tested on one phone and one pair: a Samsung Galaxy S23 with Android 17 and AirPods
 > Pro 3. Check the table below before you install it.
+
+Podstem is open to contributors. The most useful thing you can do is try it and
+[report](https://github.com/Harshit-sehgal/Podstem/issues/new/choose) what works on your phone and AirPods.
+Code changes are welcome too; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Will it work on my phone?
 
@@ -74,9 +82,23 @@ These work in tests with simulated calls or have not been tried on real hardware
 
 ### What it can't do
 
-- Voice Isolation in phone or WhatsApp calls: Android gives no app access to another app's call audio
+- Voice Isolation in phone or WhatsApp calls. It works only in Live Listen and the voice recorder
 - Head-tracked spatial audio, the ear tip fit test and the hearing test
 - Apple's Find My network and AirPods firmware updates
+
+## What Podstem adds to LibrePods
+
+Podstem starts from LibrePods' `android/rewrite` branch, which already had listening modes, battery, ear
+detection, head gestures and heart rate. This fork adds:
+
+- Live Listen, and Voice Isolation for Live Listen and the voice recorder
+- Background sounds with a sleep timer
+- Heart rate charts for up to a month
+- Left-behind alert
+- Fixes from daily use on a Galaxy S23, such as recognizing a nod while a call rings and keeping the case
+  card moving on One UI
+
+An AI coding tool, Claude Code, wrote much of the code this fork adds.
 
 ## Install
 
