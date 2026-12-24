@@ -22,6 +22,10 @@ contributors, who worked out how AirPods talk and wrote most of the code here. S
 > This is a beta, tested on one phone and one pair: a Samsung Galaxy S23 with Android 17 and AirPods
 > Pro 3. Check the table below before you install it.
 
+Podstem is open to contributors. The most useful thing you can do is try it and
+[report](https://github.com/Harshit-sehgal/Podstem/issues/new/choose) what works on your phone and AirPods.
+Code changes are welcome too; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Will it work on my phone?
 
 | Phone | What you get |
