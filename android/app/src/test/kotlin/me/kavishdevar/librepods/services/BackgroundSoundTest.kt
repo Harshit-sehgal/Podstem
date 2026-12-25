@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.services
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -76,5 +77,32 @@ class BackgroundSoundTest {
         val jump = left.zipWithNext().maxOf { (a, b) -> abs(a - b) }
         assertTrue("jump $jump", jump < 20)
         assertTrue("went round", left.zipWithNext().count { (a, b) -> b < a } > 100)
+    }
+
+    @Test
+    fun `a full buffer loses nothing of the sound`() {
+        var next = 0
+        val feeder = SoundFeeder(object : EndlessSound {
+            override fun fill(out: ShortArray) = out.indices.forEach { out[it] = (next++ % 30_000).toShort() }
+        })
+        val heard = mutableListOf<Short>()
+        val random = Random(1)
+        repeat(200) {
+            var room = random.nextInt(0, 40_000)
+            assertTrue(feeder.feed { chunk, from, count ->
+                val taken = minOf(room, count)
+                for (i in from until from + taken) heard += chunk[i]
+                room -= taken
+                taken
+            })
+            assertEquals("fills all the room", 0, room)
+        }
+        assertTrue(heard.withIndex().all { (i, value) -> value.toInt() == i % 30_000 })
+    }
+
+    @Test
+    fun `feeding stops when the sound can't be played`() {
+        val feeder = SoundFeeder(SoundGenerator(BackgroundSound.DARK))
+        assertFalse(feeder.feed { _, _, _ -> -6 })
     }
 }

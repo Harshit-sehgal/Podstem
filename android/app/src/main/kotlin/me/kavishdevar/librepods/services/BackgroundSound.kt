@@ -29,6 +29,27 @@ interface EndlessSound {
     fun fill(out: ShortArray)
 }
 
+/** Hands [sound] on in pieces, to something that takes only what it has room for. */
+class SoundFeeder(private val sound: EndlessSound) {
+    private val chunk = ShortArray(LISTEN_SAMPLE_RATE / 10 * 2) // 100 ms of stereo
+    private var taken = chunk.size
+
+    /** Calls [write] until it takes less than offered. False when it failed, with a negative count. */
+    fun feed(write: (chunk: ShortArray, from: Int, count: Int) -> Int): Boolean {
+        while (true) {
+            if (taken == chunk.size) {
+                sound.fill(chunk)
+                taken = 0
+            }
+            val offered = chunk.size - taken
+            val count = write(chunk, taken, offered)
+            if (count < 0) return false
+            taken += count
+            if (count < offered) return true
+        }
+    }
+}
+
 /** Endless noise, without a loop to hear. */
 class SoundGenerator(private val sound: BackgroundSound, private val random: Random = Random) : EndlessSound {
     private val ears = arrayOf(Ear(), Ear())

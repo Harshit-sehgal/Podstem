@@ -17,23 +17,31 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Handler
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.audio.VoiceIsolation
 import me.kavishdevar.librepods.audio.VoiceIsolationSettings
 import me.kavishdevar.librepods.audio.decodeRecording
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -43,6 +51,8 @@ private const val EXTRA_OUTPUT = "output"
 private const val ACTION_STOP = "app.podstem.STOP_LISTENING"
 private const val CHANNEL = "listen"
 private const val NOTIFICATION = 4711
+private const val SOUND_BUFFER_MS = 1000L
+private const val SOUND_BUFFER_BYTES = (LISTEN_SAMPLE_RATE * 4 * SOUND_BUFFER_MS / 1000).toInt() // 16 bit stereo
 
 sealed interface Listening {
     data object Room : Listening
@@ -114,6 +124,8 @@ class ListenService : Service() {
     @Volatile
     private var playing: Thread? = null
 
+    private val scope = MainScope()
+
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = stopSelf()
     }
@@ -123,6 +135,8 @@ class ListenService : Service() {
     override fun onCreate() {
         super.onCreate()
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), RECEIVER_NOT_EXPORTED)
+        // a sound sleeps for half a second at a time, so tell it what can't wait that long
+        scope.launch { merge(soundVolume, sleepTimer, paused).collect { LockSupport.unpark(playing) } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -169,6 +183,7 @@ class ListenService : Service() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         stopPlaying()
         unregisterReceiver(noisy)
         _active.value = null
@@ -179,11 +194,11 @@ class ListenService : Service() {
     private fun stopPlaying() {
         val old = playing ?: return
         playing = null
+        LockSupport.unpark(old)
         old.join(1000)
     }
 
     private fun play(what: Listening, output: AudioDeviceInfo) {
-        val chunk = ShortArray(LISTEN_SAMPLE_RATE / 100 * 2) // 10 ms of stereo
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -195,37 +210,44 @@ class ListenService : Service() {
                     .setSampleRate(LISTEN_SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
             )
             .setPerformanceMode(if (what == Listening.Room) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY else AudioTrack.PERFORMANCE_MODE_POWER_SAVING)
+            .apply { if (what is Listening.Sound) setBufferSizeInBytes(SOUND_BUFFER_BYTES) }
             .build()
         try {
             track.preferredDevice = output
             track.play()
             when (what) {
-                Listening.Room -> playRoom(track, output, chunk)
-                is Listening.Sound -> {
-                    val endless = what.sound.recording?.let { RecordingLoop(decodeRecording(this, it)) } ?: SoundGenerator(what.sound)
-                    while (keepsPlaying(track, output)) {
-                        val fade = sleepFade(sleepTimer.value?.let { it.endsAt - SystemClock.elapsedRealtime() })
-                        if (fade == 0f) break
-                        if (paused.value) {
-                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
-                            Thread.sleep(100)
-                            continue
-                        }
-                        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-                        track.setVolume(soundVolume.value * fade)
-                        endless.fill(chunk)
-                        if (track.write(chunk, 0, chunk.size) < 0) break
-                    }
-                }
+                Listening.Room -> playRoom(track, output)
+                is Listening.Sound -> playSound(track, output, what.sound)
             }
         } finally {
             track.release()
         }
     }
 
+    /** Fills the track's buffer and sleeps until half of it has been played: a sound may go on all night. */
+    private fun playSound(track: AudioTrack, output: AudioDeviceInfo, sound: BackgroundSound) {
+        val thread = Thread.currentThread()
+        track.addOnRoutingChangedListener(AudioRouting.OnRoutingChangedListener { LockSupport.unpark(thread) }, Handler(mainLooper))
+        val feeder = SoundFeeder(sound.recording?.let { RecordingLoop(decodeRecording(this, it)) } ?: SoundGenerator(sound))
+        while (keepsPlaying(track, output)) {
+            val fade = sleepFade(sleepTimer.value?.let { it.endsAt - SystemClock.elapsedRealtime() })
+            if (fade == 0f) break
+            if (paused.value) {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
+            } else {
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+                track.setVolume(soundVolume.value * fade)
+                if (!feeder.feed { chunk, from, count -> track.write(chunk, from, count, AudioTrack.WRITE_NON_BLOCKING) }) break
+            }
+            // in small steps while it fades out
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(if (fade < 1f) 50 else SOUND_BUFFER_MS / 2))
+        }
+    }
+
     @SuppressLint("MissingPermission") // startForeground has already refused without it
-    private fun playRoom(track: AudioTrack, output: AudioDeviceInfo, out: ShortArray) {
+    private fun playRoom(track: AudioTrack, output: AudioDeviceInfo) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val out = ShortArray(LISTEN_SAMPLE_RATE / 100 * 2) // 10 ms of stereo
         val mono = ShortArray(out.size / 2)
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(LISTEN_SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
