@@ -13,6 +13,8 @@ import me.kavishdevar.librepods.core.devices.BatteryComponent
 fun listeningModes(device: AppleDevice): List<Int> =
     listeningModes(device.metadata.value.model, device.state.value.allowOff)
 
+val AppleState.listeningMode: Int? get() = controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt()
+
 val AppleState.allowOff: Int? get() = controlStates[ControlCommandIdentifier.ALLOW_OFF_OPTION]?.getOrNull(0)?.toInt()
 
 fun listeningModes(model: AirPodsModel, allowOff: Int?): List<Int> {
