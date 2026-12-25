@@ -29,15 +29,15 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Build
         run: |
-          mkdir -p "$RUNNER_TEMP/apk"
+          mkdir -p "$RUNNER_TEMP/apk"; cp -r lab/bench "$RUNNER_TEMP/bench"
           for b in main ui; do
             ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
             git checkout -q -f $ref
+            bash "$RUNNER_TEMP/bench/apply.sh" "$RUNNER_TEMP/bench"
             (cd android && ./gradlew :app:assembleFossRelease --console=plain -q)
             cp android/app/build/outputs/apk/foss/release/*.apk "$RUNNER_TEMP/apk/$b.apk"
             cp android/app/build/outputs/mapping/fossRelease/mapping.txt "$RUNNER_TEMP/apk/$b.txt"
-            echo "RESULT schema $b"; git status --short; git diff | head -40
-            git checkout -q -f .
+            git checkout -q -f .; git clean -qfd android/app/src
           done
       - uses: actions/upload-artifact@v5
         with:
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [probe.sh main, probe.sh ui]
+        run: [bench.sh main, bench.sh ui]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM
@@ -58,7 +58,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: pip install -q "bumble[android]"
+      - run: which convert > /dev/null || { sudo apt-get update -q > /dev/null; sudo apt-get install -y -q imagemagick > /dev/null; }
       - uses: actions/download-artifact@v5
         with:
           name: apk
