@@ -28,20 +28,27 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import me.kavishdevar.librepods.data.app.Design
+import me.kavishdevar.librepods.data.app.IslandSettings
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.presentation.design.LibrePodsTheme
 import me.kavishdevar.librepods.data.app.NightTheme
 import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 enum class IslandType {
@@ -57,6 +64,24 @@ enum class IslandState {
     CLOSE
 }
 
+/** How long the island needs to come to rest at a new size. */
+private const val RESIZE_MILLIS = 600L
+
+/**
+ * The room for the island in [state], in pixels. Somewhat more than its size, because it swings past
+ * it when it opens and grows by up to a tenth while it is pressed.
+ */
+internal fun islandWindowSize(state: IslandState, settings: IslandSettings): IntSize = when (state) {
+    IslandState.EXPANDED -> IntSize(
+        ceil(settings.expandedWidth * 1.04f).toInt(),
+        ceil(settings.expandedHeight * 1.04f).toInt()
+    )
+    IslandState.COMPACT, IslandState.CLOSE -> IntSize(
+        ceil(settings.compactWidth * 1.13f).toInt(),
+        ceil(settings.compactHeight * 1.08f).toInt()
+    )
+}
+
 @Suppress("unused")
 class IslandWindow(
     private var context: Context,
@@ -68,6 +93,8 @@ class IslandWindow(
 
     private var autoCloseHandler: Handler? = null
     private var autoCloseRunnable: Runnable? = null
+
+    private val resizeHandler = Handler(Looper.getMainLooper())
 
     private var currentAppSettings by mutableStateOf(appSettings)
 
@@ -221,8 +248,7 @@ class IslandWindow(
             setupComposeView()
         }
 
-        // Set the state first so the window is laid out at the expanded width; a wrap_content
-        // window is first measured at the platform's preferred dialog width and would clip the island.
+        // the window gets its size from the state
         islandState = forcedState?: if (appSettings.islandSettings.enableExpanded) IslandState.EXPANDED else IslandState.COMPACT
 
         if (composeView?.parent == null) {
@@ -241,11 +267,27 @@ class IslandWindow(
         if (!keepOpen) resetTimer()
     }
 
+    /**
+     * The window has the size of the island at rest, not of each step of its animation: a new size
+     * makes the main thread wait for the system and for the drawing of the last frame. So it grows
+     * before the island does, and shrinks once the island is done.
+     */
     private fun updateWindowParams(state: IslandState) {
-        if (composeView?.parent != null) {
-            val params = createLayoutParams(state)
-            windowManager.updateViewLayout(composeView, params)
-        }
+        val view = composeView ?: return
+        if (view.parent == null) return
+        resizeHandler.removeCallbacksAndMessages(null)
+
+        val current = view.layoutParams
+        val params = createLayoutParams(state)
+        val shrinks = params.width < current.width || params.height < current.height
+        params.width = maxOf(params.width, current.width)
+        params.height = maxOf(params.height, current.height)
+        windowManager.updateViewLayout(view, params)
+
+        // a closing island is removed as soon as it is small
+        if (shrinks && state != IslandState.CLOSE) resizeHandler.postDelayed({
+            if (view.parent != null) windowManager.updateViewLayout(view, createLayoutParams(state))
+        }, RESIZE_MILLIS)
     }
 
     private fun createLayoutParams(state: IslandState = islandState): WindowManager.LayoutParams {
@@ -254,10 +296,10 @@ class IslandWindow(
         } else {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         }
+        val size = islandWindowSize(state, appSettings.islandSettings)
         return WindowManager.LayoutParams(
-            if (state == IslandState.EXPANDED) appSettings.islandSettings.expandedWidth.toInt()
-            else WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            size.width,
+            size.height,
             windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
@@ -308,33 +350,35 @@ class IslandWindow(
                     fontSettings = currentAppSettings.fontSettings,
                     darkTheme = darkTheme
                 ) {
-                    IslandContent(
-                        name = name,
-                        type = type,
-                        batteryLevel = batteryLevel,
-                        reversed = reversed,
-                        otherDeviceName = otherDeviceName,
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        IslandContent(
+                            name = name,
+                            type = type,
+                            batteryLevel = batteryLevel,
+                            reversed = reversed,
+                            otherDeviceName = otherDeviceName,
 
-                        islandSettings = currentAppSettings.islandSettings,
-                        islandState = islandState,
+                            islandSettings = currentAppSettings.islandSettings,
+                            islandState = islandState,
 
-                        openApp = { openApp() },
-                        changeState = { state, updateBefore ->
-                            if (updateBefore) updateWindowParams(state)
-                            Log.d("Island", "Changing state: $islandState -> $state")
-                            islandState = state
-                            if (!updateBefore) updateWindowParams(state)
-                        },
-                        onClosed = { cleanupAndRemoveView() },
-                        resetTimer = { resetTimer() },
+                            openApp = { openApp() },
+                            changeState = { state, updateBefore ->
+                                if (updateBefore) updateWindowParams(state)
+                                Log.d("Island", "Changing state: $islandState -> $state")
+                                islandState = state
+                                if (!updateBefore) updateWindowParams(state)
+                            },
+                            onClosed = { cleanupAndRemoveView() },
+                            resetTimer = { resetTimer() },
 
-                        showOffListeningMode = showOffListeningMode,
-                        showAdaptive = showAdaptive,
-                        noiseControlModeValue = noiseControlModeValue,
-                        onNoiseControlModeChanged = this@IslandWindow.onNoiseControlModeChanged,
-                        adaptiveStrength = this@IslandWindow.adaptiveStrength,
-                        onAdaptiveStrengthChanged = this@IslandWindow.onAdaptiveStrengthChanged
-                    )
+                            showOffListeningMode = showOffListeningMode,
+                            showAdaptive = showAdaptive,
+                            noiseControlModeValue = noiseControlModeValue,
+                            onNoiseControlModeChanged = this@IslandWindow.onNoiseControlModeChanged,
+                            adaptiveStrength = this@IslandWindow.adaptiveStrength,
+                            onAdaptiveStrengthChanged = this@IslandWindow.onAdaptiveStrengthChanged
+                        )
+                    }
                 }
             }
         }
@@ -345,9 +389,7 @@ class IslandWindow(
         autoCloseHandler = Handler(Looper.getMainLooper())
         autoCloseRunnable = Runnable {
             if (appSettings.islandSettings.keepCompactVisible) {
-                islandState = IslandState.COMPACT
-                // after the island shrank, or the smaller window would cut it off
-                Handler(Looper.getMainLooper()).postDelayed({ updateWindowParams(islandState) }, 600)
+                changeState(IslandState.COMPACT)
             } else {
                 close()
             }
@@ -367,6 +409,7 @@ class IslandWindow(
     }
 
     private fun cleanupAndRemoveView() {
+        resizeHandler.removeCallbacksAndMessages(null)
         try {
             composeView?.let { view ->
                 if (view.parent != null) {
