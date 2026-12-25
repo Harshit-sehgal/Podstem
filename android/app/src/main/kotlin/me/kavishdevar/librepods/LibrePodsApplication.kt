@@ -12,6 +12,7 @@ import io.github.libxposed.service.XposedServiceHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.kavishdevar.librepods.audio.VoiceIsolationSettings
@@ -30,6 +31,7 @@ import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.services.ListenService
 import me.kavishdevar.librepods.utils.XposedServiceHolder
 import me.kavishdevar.librepods.utils.XposedState
+import kotlin.time.Duration.Companion.seconds
 
 class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener, DefaultLifecycleObserver {
     lateinit var database: LibrePodsDatabase
@@ -94,6 +96,16 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
 
         VoiceIsolationSettings.load(this)
         scope.launch { ListenService.remember(this@LibrePodsApplication) }
+
+        scope.launch {
+            // not while the app is starting; up to a month of samples takes a while, once
+            delay(10.seconds)
+            try {
+                heartRateRepository.moveOldSamples()
+            } catch (e: Exception) {
+                Log.w("LibrePodsApplication", "Moving old heart rate samples failed, the next start goes on", e)
+            }
+        }
 
         BillingManager.provider = BillingProviderFactory.create(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)

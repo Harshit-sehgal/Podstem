@@ -11,6 +11,7 @@ import me.kavishdevar.librepods.database.app.AppStateEntity
 import me.kavishdevar.librepods.database.apple.AppleDao
 import me.kavishdevar.librepods.database.apple.AppleEntity
 import me.kavishdevar.librepods.database.heartrate.HeartRateDao
+import me.kavishdevar.librepods.database.heartrate.HeartRateMinuteEntity
 import me.kavishdevar.librepods.database.heartrate.HeartRateSampleEntity
 import me.kavishdevar.librepods.database.widget.WidgetConfigDao
 import me.kavishdevar.librepods.database.widget.WidgetConfigEntity
@@ -22,13 +23,15 @@ import me.kavishdevar.librepods.database.widget.WidgetConfigEntity
         AppSettingsEntity::class,
         AppStateEntity::class,
         WidgetConfigEntity::class,
-        HeartRateSampleEntity::class
+        HeartRateSampleEntity::class,
+        HeartRateMinuteEntity::class
     ],
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
     ]
 )
 abstract class LibrePodsDatabase: RoomDatabase() {
