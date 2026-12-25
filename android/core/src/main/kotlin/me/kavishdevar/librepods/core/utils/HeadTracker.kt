@@ -129,8 +129,6 @@ object HeadTracking {
             dropped = dropped
         )
 
-        val serviceHeader = payload.copyOfRange(0, SERVICE_HEADER_SIZE)
-        Log.d(TAG, "serviceHeader=${serviceHeader.toHexString()} ${parsed.toDebugString()}")
         if (dropped) return false
         _motionReport.value = parsed
 
