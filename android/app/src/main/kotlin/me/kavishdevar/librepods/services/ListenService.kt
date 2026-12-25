@@ -157,7 +157,8 @@ class ListenService : Service() {
             try {
                 play(what, output)
             } catch (e: Exception) {
-                Log.e(TAG, "listening failed", e)
+                // stopping also ends the decoding of a recording, half way through
+                if (playing == Thread.currentThread()) Log.e(TAG, "listening failed", e)
             }
             // ended by itself, not by a stop or by the next sound
             if (playing == Thread.currentThread()) stopSelf()
