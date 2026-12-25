@@ -109,6 +109,7 @@ import me.kavishdevar.librepods.utils.calculateLevel
 import me.kavishdevar.librepods.utils.isSupported
 
 private const val TAG = "LibrePodsService"
+private const val TIPI_COOLDOWN_MS = 10_000L
 
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
@@ -868,16 +869,26 @@ class LibrePodsService: Service() {
      */
     private fun CoroutineScope.observeTipiAutoConnect(device: AppleDevice) {
         launch {
-            device.state.collect { state ->
+            val retries = MutableStateFlow(0)
+            combine(device.state, device.connectionState, retries) { state, connection, _ -> state to connection }.collect { (state, connection) ->
                 val mac = device.macAddress
                 if (state.componentState.none { it.status == ComponentStatus.IN_EAR }) {
                     tipiAttemptedWhileWorn.remove(mac)
                     return@collect
                 }
                 if (state.sourceCount != 1) return@collect
-                if (device.connectionState.value != ConnectionState.AVAILABLE) return@collect
+                if (connection != ConnectionState.AVAILABLE) return@collect
+                if (mac in tipiAttemptedWhileWorn) return@collect
                 val now = System.currentTimeMillis()
-                if (now - (lastTipiAttempt[mac] ?: 0L) < 10_000) return@collect
+                val wait = (lastTipiAttempt[mac] ?: 0L) + TIPI_COOLDOWN_MS - now
+                if (wait > 0) {
+                    // nothing else may change until then, so look again by ourselves
+                    launch {
+                        delay(wait.coerceAtMost(TIPI_COOLDOWN_MS))
+                        retries.update { it + 1 }
+                    }
+                    return@collect
+                }
                 if (!tipiAttemptedWhileWorn.add(mac)) return@collect
                 if (!XposedRemotePrefProvider.create().getBoolean("vendor_id_hook", false)) return@collect
 
@@ -889,6 +900,7 @@ class LibrePodsService: Service() {
                     } else {
                         // the AirPods may still have been waking up; allow a retry after the cooldown
                         tipiAttemptedWhileWorn.remove(mac)
+                        retries.update { it + 1 }
                     }
                 }
             }
