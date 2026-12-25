@@ -12,6 +12,9 @@ for t in "Test AirPods Pro" Pair PAIR; do for i in 1 2 3 4; do at=$(seen "$t") &
 echo "RESULT bonded $(adb shell dumpsys bluetooth_manager | grep -A3 'Bonded devices' | tr '\n' ' ')"
 grep -o 'text="[^"]\+"' $O/u.xml | tr '\n' ' ' | sed 's/^/RESULT ui /'; echo
 tail -8 $O/airpods.txt | sed 's/^/RESULT fake /'
+adb shell am start -W -n $A > /dev/null; sleep 15
+adb exec-out screencap -p > $O/live.png; adb logcat -d | grep -iE "librepods|AACP|FATAL|createSocket" | tail -25 | sed 's/^/RESULT log /'
+printf 'state\n\n' | timeout 5 nc -q2 localhost 7777 | sed 's/^/RESULT state /'
 SECONDS_EACH=15 bash lab/screens.sh 2>&1 | sed "s/^/RESULT $1 /"
 COUNTS="0 500 2000" bash lab/recordings.sh 2>&1 | sed "s/^/RESULT $1 /"
 tail -8 $O/airpods.txt | sed 's/^/RESULT fake /'

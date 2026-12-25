@@ -30,11 +30,12 @@ jobs:
       - name: Build
         run: |
           mkdir -p "$RUNNER_TEMP/apk"
-          for b in main heart-history bluetooth; do
+          for b in main bluetooth; do
             ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
             git checkout -q -f $ref
             (cd android && ./gradlew :app:assembleFossRelease --console=plain -q)
             cp android/app/build/outputs/apk/foss/release/*.apk "$RUNNER_TEMP/apk/$b.apk"
+            cp android/app/build/outputs/mapping/fossRelease/mapping.txt "$RUNNER_TEMP/apk/$b.txt"
             echo "RESULT schema $b"; git status --short; git diff | head -40
             git checkout -q -f .
           done
@@ -49,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [start.sh, upgrade.sh, live.sh main, live.sh bluetooth]
+        run: [stacks.sh, live.sh main, live.sh bluetooth]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM
