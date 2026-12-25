@@ -30,6 +30,7 @@ for n in ${COUNTS:-0 100 500 2000}; do
   stop_app; [ $settings_done = 1 ] || { settings; settings_done=1; }
   make_files "$n"
   open_connected || continue
+  tap "Not connected"; sleep 4
   tap Recorder || continue
   sleep 6; back                       # the first time also loads code, so the second is measured
   tap_at=
@@ -47,6 +48,7 @@ for n in ${COUNTS:-0 100 500 2000}; do
   fake silent > /dev/null; sleep 3
   watch "recorder_$n.quiet"
   fake state > /dev/null                                                       # advertises again
+  look "recorder_$n"
   front || say "recorder_$n.app_gone" 1
 done
 stop_app; adb shell "rm -rf $D/*"

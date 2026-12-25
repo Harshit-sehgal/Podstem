@@ -7,6 +7,6 @@ sed '/^SECONDS_EACH/,$d; /logcat/d' lab/live.sh > /tmp/first.sh
 adb shell cmd companiondevice associate 0 $P F5:F4:F3:F2:F1:F0 2>&1 | sed 's/^/RESULT companion /'
 adb shell dumpsys companiondevice | grep -i "F5:F4\|podstem" | head -3 | sed 's/^/RESULT companion /'
 . lab/lib.sh
-{ settings; open_connected; look connected; scans before; ticks; sleep 20; ticks; scans after; } 2>&1 | sed "s/^/RESULT $1 /"
+{ settings; open_connected; look connected; tap 'Not connected'; sleep 4; look device; } 2>&1 | sed "s/^/RESULT $1 /"
 COUNTS="100 500 2000" bash lab/recordings.sh 2>&1 | grep -v pushed | sed "s/^/RESULT $1 /"
-{ look end; } 2>&1 | sed "s/^/RESULT $1 /"
+{ adb logcat -b crash -d | head -25; } 2>&1 | sed "s/^/RESULT $1 /"
