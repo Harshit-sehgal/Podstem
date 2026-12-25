@@ -1,6 +1,8 @@
 package me.kavishdevar.librepods
 
 import android.bluetooth.BluetoothManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Debug
 import android.os.Handler
@@ -29,12 +31,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.kavishdevar.librepods.audio.decodeRecording
 import me.kavishdevar.librepods.core.data.audio.MicrophoneState
 import me.kavishdevar.librepods.core.data.recording.RecordingState
 import me.kavishdevar.librepods.core.devices.*
 import me.kavishdevar.librepods.core.utils.HeadTracking
 import me.kavishdevar.librepods.presentation.design.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.navigation.*
+import me.kavishdevar.librepods.services.BackgroundSound
+import me.kavishdevar.librepods.services.ListenService
+import me.kavishdevar.librepods.services.Listening
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
@@ -102,7 +108,8 @@ class BenchActivity : ComponentActivity() {
                 Thread.sleep(3)
             }
         }
-        lifecycleScope.launch { runAll() }
+        val sound = intent.getStringExtra("sound")
+        lifecycleScope.launch { if (sound == null) runAll() else play(BackgroundSound.valueOf(sound)) }
     }
 
     override fun onDestroy() { running = false; super.onDestroy() }
@@ -157,6 +164,37 @@ class BenchActivity : ComponentActivity() {
     }
 
     private val advert: (Int) -> Unit = { state(device.state.value.copy(battery = battery())) }
+
+    /** Plays a background sound on the emulator's own speaker, for lab/sound.sh to look at from outside. */
+    private suspend fun play(sound: BackgroundSound) {
+        running = false
+        sound.recording?.let { recording ->
+            withContext(Dispatchers.IO) {
+                repeat(3) {
+                    val start = SystemClock.elapsedRealtime()
+                    val samples = decodeRecording(this@BenchActivity, recording).size
+                    say("$sound.decode ms=${SystemClock.elapsedRealtime() - start} kb=${samples / 512} seconds=${samples / 96_000}")
+                }
+            }
+        }
+        val speaker = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .first { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        ListenService.start(this, Listening.Sound(sound), speaker)
+        delay(6000)
+        say("$sound.playing ${ListenService.active.value}")
+        say("ready")
+        delay(75_000)
+        ListenService.paused.value = true
+        say("$sound.paused"); delay(4000)
+        ListenService.paused.value = false
+        say("$sound.resumed"); delay(4000)
+        val start = SystemClock.uptimeMillis()
+        ListenService.stop(this)
+        main.post { say("$sound.stop main_blocked_ms=${SystemClock.uptimeMillis() - start}") }
+        delay(1000)
+        say("$sound.stopped active=${ListenService.active.value}")
+        say("done")
+    }
 
     private suspend fun runAll() {
         val mac = device.macAddress
