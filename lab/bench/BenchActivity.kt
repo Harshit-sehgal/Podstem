@@ -56,6 +56,7 @@ class BenchActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var worst = 0L
     @Volatile private var running = true
+    @Volatile private var stacks = false
 
     private fun say(text: String) = Log.w("LABRESULT", text)
 
@@ -105,7 +106,10 @@ class BenchActivity : ComponentActivity() {
                 val sent = SystemClock.uptimeMillis()
                 val done = java.util.concurrent.CountDownLatch(1)
                 main.post { worst = maxOf(worst, SystemClock.uptimeMillis() - sent); done.countDown() }
-                done.await()
+                while (!done.await(20, java.util.concurrent.TimeUnit.MILLISECONDS)) if (stacks && SystemClock.uptimeMillis() - sent > 60) {
+                    val trace = Looper.getMainLooper().thread.stackTrace.filter { !it.className.startsWith("java.") && !it.className.startsWith("com.android.internal.os") }
+                    say("stack " + trace.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName })
+                }
                 Thread.sleep(3)
             }
         }
@@ -226,46 +230,17 @@ class BenchActivity : ComponentActivity() {
 
     /** Pages while a recording runs, the overlays, and dragging a slider in the settings. */
     private suspend fun third() {
-        val mac = device.macAddress
         delay(3000)
-        recordings(0)
-        open("warm", Screen.AppleScreen(mac), false); open("warm", Screen.Recording(mac), false)
-        for ((name, screen) in listOf("airpods" to Screen.AppleScreen(mac), "list" to Screen.DeviceList, "recorder" to Screen.Recording(mac), "airpods_again" to Screen.AppleScreen(mac))) {
-            open(name, screen, false)
-            look("$name.quiet")
-            state(device.state.value.copy(recordingState = RecordingState(true, app.recordingRepository.createRecording())))
-            delay(1500)
-            look("$name.while_recording", everyMs = 7, change = level)
-            state(device.state.value.copy(recordingState = RecordingState()))
-            device.updateMicrophoneState { MicrophoneState() }
-        }
-        shown = null
-        delay(1000)
-        val settings = app.appDataRepository.settings.value
-        for (video in listOf(false, true)) {
-            app.appDataRepository.updateSettings { it.copy(proximityCardSettings = it.proximityCardSettings.copy(useVideo = video)) }
-            delay(1000)
-            repeat(3) {
-                overlay("card_video_$video") { app.proximityCardWindow.show("Bench", battery()) }
-                app.proximityCardWindow.close()
-                delay(1500)
-            }
-        }
-        repeat(3) {
-            overlay("island") { app.islandWindow.show("Bench", 80, keepOpen = true) }
-            app.islandWindow.changeState(IslandState.COMPACT)
-            delay(2000)
-            look("island_compact.shown", 5)
+        stacks = true
+        for (state in listOf(IslandState.EXPANDED, IslandState.COMPACT)) repeat(4) {
+            say("showing $state")
+            overlay("island_$state") { app.islandWindow.show("Bench", 80, forcedState = state, keepOpen = true) }
+            worst = 0
             app.islandWindow.close()
-            delay(1500)
+            delay(2500)
+            say("island_$state.close worst_freeze_ms=$worst")
         }
-        for ((name, screen) in listOf("settings" to Screen.AppSettings, "island_page" to Screen.IslandSettings)) {
-            open(name, screen, false)
-            look("$name.slider_60_per_s", everyMs = 16) { i ->
-                app.appDataRepository.updateSettings { it.copy(islandSettings = it.islandSettings.copy(offsetY = (i % 100).toFloat())) }
-            }
-        }
-        app.appDataRepository.updateSettings { settings }
+        for (screen in listOf(Screen.IslandSettings, Screen.AppSettings)) repeat(2) { say("opening $screen"); open("$screen", screen) }
         delay(500)
         say("done")
     }

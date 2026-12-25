@@ -30,7 +30,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p "$RUNNER_TEMP/apk"; cp -r lab/bench "$RUNNER_TEMP/bench"
-          for b in main miclevel; do
+          for b in main; do
             ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
             git checkout -q -f $ref
             bash "$RUNNER_TEMP/bench/apply.sh" "$RUNNER_TEMP/bench"
@@ -43,6 +43,30 @@ jobs:
         with:
           name: apk
           path: ${{ runner.temp }}/apk
+  merged: # every pull request of the hunt together, through what CI runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: |
+          git config user.name lab; git config user.email lab@example.invalid
+          git checkout -q -f origin/main
+          for b in heart-history bluetooth writes ui soundstart miclevel; do git merge -q --no-edit origin/claude/project-thread-9ztn5u-$b; done
+          cd android && ./gradlew :app:testFossDebugUnitTest :core:testDebugUnitTest :app:lintVitalFossRelease :app:assembleFossDebug --console=plain 2>&1 | tail -40
+          python3 - <<'P'
+          import glob,re
+          t=[re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"',open(f).read()).groups() for f in glob.glob('*/build/test-results/**/*.xml',recursive=True)]
+          print('RESULT merged tests,skipped,failures,errors', [sum(int(x[i]) for x in t) for i in range(4)])
+          P
+        shell: bash
   measure:
     needs: build
     runs-on: ubuntu-latest
@@ -50,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [bench.sh main, bench.sh miclevel]
+        run: [bench.sh main]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM
