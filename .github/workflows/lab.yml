@@ -30,7 +30,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p "$RUNNER_TEMP/apk"; cp -r lab/bench "$RUNNER_TEMP/bench"
-          for b in main; do
+          for b in main island; do
             ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
             git checkout -q -f $ref
             bash "$RUNNER_TEMP/bench/apply.sh" "$RUNNER_TEMP/bench"
@@ -59,7 +59,7 @@ jobs:
       - run: |
           git config user.name lab; git config user.email lab@example.invalid
           git checkout -q -f origin/main
-          for b in heart-history bluetooth writes ui soundstart miclevel; do git merge -q --no-edit origin/claude/project-thread-9ztn5u-$b; done
+          for b in heart-history bluetooth writes ui soundstart miclevel island; do git merge -q --no-edit origin/claude/project-thread-9ztn5u-$b; done
           cd android && ./gradlew :app:testFossDebugUnitTest :core:testDebugUnitTest :app:lintVitalFossRelease :app:assembleFossDebug --console=plain 2>&1 | tail -40
           python3 - <<'P'
           import glob,re
@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [bench.sh main]
+        run: [bench.sh main, bench.sh island]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM

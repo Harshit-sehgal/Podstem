@@ -218,7 +218,7 @@ class BenchActivity : ComponentActivity() {
         val draws = intArrayOf(0)
         view?.viewTreeObserver?.addOnDrawListener { if (drawn == 0L) drawn = SystemClock.uptimeMillis() - start; draws[0]++ }
         delay(3000)
-        say("$name.show returned_ms=$returned first_draw_ms=$drawn worst_freeze_ms=$worst main_cpu_ms=${SystemClock.currentThreadTimeMillis() - cpu} new_window=${view != null}")
+        say("$name.show returned_ms=$returned first_draw_ms=$drawn worst_freeze_ms=$worst main_cpu_ms=${SystemClock.currentThreadTimeMillis() - cpu} draws=${draws[0]} new_window=${view != null}")
         val from = draws[0]
         look("$name.shown", 5)
         say("$name.shown draws_per_s=${(draws[0] - from) / 5}")
@@ -231,16 +231,32 @@ class BenchActivity : ComponentActivity() {
     /** Pages while a recording runs, the overlays, and dragging a slider in the settings. */
     private suspend fun third() {
         delay(3000)
-        stacks = true
-        for (state in listOf(IslandState.EXPANDED, IslandState.COMPACT)) repeat(4) {
-            say("showing $state")
+        for (state in listOf(IslandState.EXPANDED, IslandState.COMPACT)) repeat(8) {
             overlay("island_$state") { app.islandWindow.show("Bench", 80, forcedState = state, keepOpen = true) }
             worst = 0
             app.islandWindow.close()
             delay(2500)
             say("island_$state.close worst_freeze_ms=$worst")
         }
-        for (screen in listOf(Screen.IslandSettings, Screen.AppSettings)) repeat(2) { say("opening $screen"); open("$screen", screen) }
+        repeat(4) {
+            app.islandWindow.show("Bench", 80, forcedState = IslandState.EXPANDED, keepOpen = true)
+            delay(3000); worst = 0
+            app.islandWindow.changeState(IslandState.COMPACT)
+            delay(3000); say("island_shrinks worst_freeze_ms=$worst"); worst = 0
+            app.islandWindow.changeState(IslandState.EXPANDED)
+            delay(3000); say("island_grows worst_freeze_ms=$worst")
+            app.islandWindow.close()
+            delay(3000)
+        }
+        repeat(3) { open("IslandSettings", Screen.IslandSettings) }
+        shown = null
+        delay(3000)
+        app.islandWindow.show("Bench", 80, forcedState = IslandState.EXPANDED, keepOpen = true)
+        say("hold expanded"); delay(15000)
+        app.islandWindow.changeState(IslandState.COMPACT)
+        say("hold shrinking"); delay(15000)
+        say("hold compact"); delay(15000)
+        app.islandWindow.close()
         delay(500)
         say("done")
     }
