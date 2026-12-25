@@ -45,6 +45,7 @@ import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.getOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaInstant
 import kotlinx.coroutines.CancellationException
@@ -59,6 +60,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -622,6 +625,7 @@ class LibrePodsService: Service() {
 
                 scope.observeMagicKeys(device)
                 scope.observeAppleState(device)
+                scope.saveControlStates(device)
                 scope.observeAppleSettings(device)
                 scope.observeAppleMetadata(device)
                 scope.observeAppleMicrophoneFrames(device)
@@ -652,6 +656,20 @@ class LibrePodsService: Service() {
             bleManager.updateEncKeyMap(encKeyMap.toMap())
             if (keys.isNotEmpty() && keys !== saved) appleRepository.saveCacheFromState(device.macAddress, device.state.value)
             saved = keys
+        }
+    }
+
+    /** Saves the control states once they settle, as on connecting some forty of them come one by one. */
+    private fun CoroutineScope.saveControlStates(device: AppleDevice) = launch {
+        var unsaved: AppleState? = null
+        device.state.distinctUntilChangedBy { it.controlStates }.drop(1).collectLatest { state ->
+            // losing the connection clears them, so what came just before is saved at once
+            if (state.controlStates.isNotEmpty()) {
+                unsaved = state
+                delay(500.milliseconds)
+            }
+            unsaved?.let { appleRepository.saveCacheFromState(device.macAddress, it) }
+            unsaved = null
         }
     }
 
@@ -1039,13 +1057,13 @@ class LibrePodsService: Service() {
                     )
                     Log.d(TAG, "control states: ${state.controlStates}")
 
-                    if (state.controlStates.isNotEmpty()) {
-                        appleRepository.saveCacheFromState(device.macAddress, state)
-                    }
-                    updateListeningModeWidgets()
+                    // on connecting some forty of them come one by one, and only these two are shown
+                    if (state.listeningMode != previousState.listeningMode || state.allowOff != previousState.allowOff) {
+                        updateListeningModeWidgets()
 
-                    Log.d(TAG, "updating notification")
-                    updateDeviceNotification(device = device)
+                        Log.d(TAG, "updating notification")
+                        updateDeviceNotification(device = device)
+                    }
                 }
 
                 if (state.conversationAwarenessState != previousState.conversationAwarenessState) {
@@ -1304,7 +1322,7 @@ class LibrePodsService: Service() {
                             .setOngoing(true)
                     if (device.connectionState.value == ConnectionState.CONNECTED) {
                         // Android shows three actions, so leave out the mode that is on already
-                        val current = device.state.value.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt()
+                        val current = device.state.value.listeningMode
                         listeningModes(device).filter { it != current }.forEach { mode ->
                             updatedNotificationBuilder.addAction(
                                 listeningModeIcon(mode),
