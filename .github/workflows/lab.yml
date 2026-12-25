@@ -13,31 +13,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  measure:
+  build: # all in one job, so that they are signed with the same debug key
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
+      - name: Accept the SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Build
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk"
+          for b in main heart-history bluetooth; do
+            ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
+            git checkout -q -f $ref
+            (cd android && ./gradlew :app:assembleFossRelease --console=plain -q)
+            cp android/app/build/outputs/apk/foss/release/*.apk "$RUNNER_TEMP/apk/$b.apk"
+            echo "RESULT schema $b"; git status --short; git diff | head -40
+            git checkout -q -f .
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: apk
+          path: ${{ runner.temp }}/apk
+  measure:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [start.sh, upgrade.sh, live.sh main, live.sh bluetooth]
+    steps:
+      - uses: actions/checkout@v7
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Accept the SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Build
-        working-directory: android
-        run: ./gradlew :app:assembleFossRelease --console=plain
-      - name: Tools
-        run: |
-          sudo apt-get install -y -q sqlite3 > /dev/null
-          pip install -q "bumble[android]"
-          mkdir -p out
+      - run: pip install -q "bumble[android]"
+      - uses: actions/download-artifact@v5
+        with:
+          name: apk
+          path: apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -46,15 +70,7 @@ jobs:
           profile: pixel_6
           cores: 3
           ram-size: 4096M
+          disk-size: 6G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash lab/measure.sh
-      - if: always()
-        run: tail -n 400 out/*.txt || true
-      - if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: lab
-          path: |
-            out
-            android/app/build/outputs/mapping
+          script: bash lab/${{ matrix.run }}
