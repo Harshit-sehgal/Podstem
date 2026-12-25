@@ -7,5 +7,7 @@ import kotlin.uuid.Uuid
 data class Recording(
     val uuid: Uuid,
     val file: File,
-    val createdAt: Instant
+    val createdAt: Instant,
+    /** Length of a finished recording. */
+    val seconds: Long = 0,
 )

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,20 +69,7 @@ internal fun StyledListLayout(
     val m3eEnabled = design.system == DesignSystem.Material
 
     Column {
-        title?.let {
-            Box(
-                modifier = Modifier
-                    .background(if (surfaceColor.isSpecified) surfaceColor else if (design.colorStyle == ColorStyle.Custom) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = if (m3eEnabled) 12.dp else 4.dp)
-            ) {
-                Text(
-                    text = it,
-                    color = if (m3eEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.sectionHeader,
-                    style = MaterialTheme.typography.labelMediumEmphasized
-                )
-            }
-        }
+        title?.let { StyledListTitle(it, surfaceColor) }
         val scrollState = rememberScrollState()
         Column(
             modifier = modifier
@@ -121,6 +110,35 @@ internal fun StyledListLayout(
             }
         }
     }
+}
+
+@Composable
+fun StyledListTitle(title: String, surfaceColor: Color = Color.Unspecified) {
+    val design = LocalDesign.current
+    val m3eEnabled = design.system == DesignSystem.Material
+    Box(
+        modifier = Modifier
+            .background(if (surfaceColor.isSpecified) surfaceColor else if (design.colorStyle == ColorStyle.Custom) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 16.dp)
+            .padding(top = 4.dp, bottom = if (m3eEnabled) 12.dp else 4.dp)
+    ) {
+        Text(
+            text = title,
+            color = if (m3eEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.sectionHeader,
+            style = MaterialTheme.typography.labelMediumEmphasized
+        )
+    }
+}
+
+/** The rows of a [StyledList] that can get long: only those on the screen are built. */
+inline fun <T> LazyListScope.styledListItems(
+    rows: List<T>,
+    noinline key: (T) -> Any,
+    crossinline row: @Composable StyledListScope.(T) -> Unit
+) = itemsIndexed(rows, key = { _, it -> key(it) }) { index, it ->
+    val scope = StyledListScope()
+    scope.row(it)
+    scope.items.forEach { content -> content(index, rows.size) }
 }
 
 class StyledListScope {

@@ -181,7 +181,7 @@ class AppleViewModel(
         viewModelScope.launch(Dispatchers.IO) { device.disconnect() }
     }
 
-    fun recordings(): List<Recording> = recordingRepository.recordings()
+    suspend fun recordings(): List<Recording> = recordingRepository.recordings()
 
     fun setControlCommand(identifier: ControlCommandIdentifier, value: ByteArray): Boolean =
         device.setControlCommand(identifier, value)
