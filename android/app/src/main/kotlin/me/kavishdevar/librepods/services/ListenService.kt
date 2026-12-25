@@ -202,7 +202,8 @@ class ListenService : Service() {
             when (what) {
                 Listening.Room -> playRoom(track, output, chunk)
                 is Listening.Sound -> {
-                    val endless = what.sound.recording?.let { RecordingLoop(decodeRecording(this, it)) } ?: SoundGenerator(what.sound)
+                    val thread = Thread.currentThread()
+                    val endless = what.sound.recording?.let { RecordingLoop(decodeRecording(this, it) { playing == thread }) } ?: SoundGenerator(what.sound)
                     while (keepsPlaying(track, output)) {
                         val fade = sleepFade(sleepTimer.value?.let { it.endsAt - SystemClock.elapsedRealtime() })
                         if (fade == 0f) break
