@@ -35,6 +35,12 @@ dump() { # the dump fails while the screen keeps changing, so try again
   done
   return 1
 }
+# puts the screen into the log: its text, and a small picture as base64
+look() {
+  adb exec-out screencap -p > "$O/look.png"; dump; echo "look_$1 $(grep -oE '(text|content-desc)="[^"]+"' "$O/u.xml" | cut -d'"' -f2 | tr '\n' '|')"
+  convert "$O/look.png" -resize 320x -quality 45 "$O/look.jpg" && echo "picture_$1 $(base64 -w0 "$O/look.jpg")"
+}
+scans() { echo "scans_$1 $(adb shell dumpsys bluetooth_manager | grep -A14 "^ *$P" | grep -iE 'result|scan' | head -8 | tr -s ' \n' ' ')"; }
 seen() { dump && python3 -I "$LIB/ui.py" find "$1" < "$O/u.xml" > /dev/null; }
 
 # taps the item with this exact text, scrolling down until it shows up
@@ -44,6 +50,7 @@ tap() {
     dump && at=$(python3 -I "$LIB/ui.py" find "$1" < "$O/u.xml") && { adb shell input tap $at; return 0; }
     adb shell input swipe 540 1700 540 1000 300; sleep 1
   done
+  look "after_failed_tap"
   say "tap_failed_$(echo "$1" | tr ' ' _)" 1; return 1
 }
 to_top() { for _ in 1 2 3 4 5 6; do adb shell input swipe 540 900 540 2000 100; done; sleep 1; }
