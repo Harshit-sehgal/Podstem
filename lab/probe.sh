@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-. lab/setup.sh; sed '/^SECONDS_EACH/,$d; /^\. lab\/setup.sh/d' lab/live.sh > /tmp/first.sh
-export P A
-(. lab/setup.sh; . /tmp/first.sh) 2>&1 | grep -v "RESULT log"
+# the recordings list, with pictures of the screen; $1 is the build
+. lab/setup.sh
+which convert > /dev/null || { sudo apt-get update -q > /dev/null; sudo apt-get install -y -q imagemagick > /dev/null; }
+sed '/^SECONDS_EACH/,$d; /logcat/d' lab/live.sh > /tmp/first.sh
+. /tmp/first.sh
+adb shell cmd companiondevice associate 0 $P F5:F4:F3:F2:F1:F0 2>&1 | sed 's/^/RESULT companion /'
+adb shell dumpsys companiondevice | grep -i "F5:F4\|podstem" | head -3 | sed 's/^/RESULT companion /'
 . lab/lib.sh
-adb shell which convert; which convert || sudo apt-get install -y -q imagemagick > /dev/null
-{ settings; open_connected; look connected; scans before; ticks; sleep 20; ticks; scans after; back; look back; tap Recorder; look recorder; } 2>&1 | sed "s/^/RESULT $1 /"
+{ settings; open_connected; look connected; scans before; ticks; sleep 20; ticks; scans after; } 2>&1 | sed "s/^/RESULT $1 /"
+COUNTS="100 500 2000" bash lab/recordings.sh 2>&1 | grep -v pushed | sed "s/^/RESULT $1 /"
+{ look end; } 2>&1 | sed "s/^/RESULT $1 /"

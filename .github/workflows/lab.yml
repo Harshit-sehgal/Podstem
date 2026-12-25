@@ -30,7 +30,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p "$RUNNER_TEMP/apk"
-          for b in main; do
+          for b in main bluetooth ui; do
             ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
             git checkout -q -f $ref
             (cd android && ./gradlew :app:assembleFossRelease --console=plain -q)
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [probe.sh main]
+        run: [probe.sh main, probe.sh ui, probe.sh bluetooth]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM
