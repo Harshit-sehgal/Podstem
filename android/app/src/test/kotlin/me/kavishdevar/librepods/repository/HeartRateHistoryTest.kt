@@ -1,11 +1,14 @@
 package me.kavishdevar.librepods.repository
 
+import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.database.heartrate.HeartRateBar
+import me.kavishdevar.librepods.database.heartrate.HeartRateMinuteEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlin.time.Instant
 
 class HeartRateHistoryTest {
     private val zone = ZoneId.of("Asia/Kolkata")
@@ -36,6 +39,26 @@ class HeartRateHistoryTest {
     fun `only samples no chart can show are dropped`() {
         val present = now.toInstant().toEpochMilli()
         HeartRateRange.entries.forEach { assert(it.start(present, zone) >= oldestKept(present)) { it.name } }
+    }
+
+    @Test
+    fun `every bar begins on a whole minute, whatever the time zone`() {
+        val present = now.toInstant().toEpochMilli()
+        for (id in ZoneId.getAvailableZoneIds()) for (month in 0 until 24) for (range in HeartRateRange.entries) {
+            val start = range.start(present + month * 30 * 86_400_000L, ZoneId.of(id))
+            assertEquals("$range in $id", 0L, start % 60_000)
+            assertEquals(range.name, 0L, range.width % 60_000)
+        }
+    }
+
+    @Test
+    fun `samples add up to minutes, and two parts of a minute to the whole`() {
+        fun sample(millis: Long, bpm: Int) = HeartRateSample(bpm = bpm, timestamp = Instant.fromEpochMilliseconds(millis))
+        val samples = listOf(sample(119_999, 70), sample(120_000, 90), sample(121_000, 0), sample(150_000, 60), sample(179_999, 75))
+        val whole = HeartRateMinuteEntity(minute = 120_000, min = 60, max = 90, count = 3, sum = 225)
+        assertEquals(listOf(HeartRateMinuteEntity(60_000, 70, 70, 1, 70), whole), minutesOf(samples))
+        assertEquals(whole, minutesOf(samples.drop(3)).single() + minutesOf(samples.subList(1, 3)).single())
+        assertEquals(emptyList<HeartRateMinuteEntity>(), minutesOf(listOf(sample(0, 0))))
     }
 
     @Test
