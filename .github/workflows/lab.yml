@@ -30,7 +30,7 @@ jobs:
       - name: Build
         run: |
           mkdir -p "$RUNNER_TEMP/apk"; cp -r lab/bench "$RUNNER_TEMP/bench"
-          for b in main sound; do
+          for b in main soundstart ui; do
             ref=origin/main; [ $b = main ] || ref=origin/claude/project-thread-9ztn5u-$b
             git checkout -q -f $ref
             bash "$RUNNER_TEMP/bench/apply.sh" "$RUNNER_TEMP/bench"
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [sound.sh main, sound.sh sound]
+        run: [sound.sh main, sound.sh soundstart, bench.sh main, bench.sh ui]
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM

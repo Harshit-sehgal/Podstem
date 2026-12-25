@@ -4,7 +4,7 @@
 setup apk/$1.apk
 adb shell cmd package compile -m speed -f $P | sed "s/^/RESULT $1 compile /"
 adb logcat -c
-adb shell am start -W -n $P/me.kavishdevar.librepods.BenchActivity --es counts "${COUNTS:-0,100,500,2000}" | grep -i "status\|error" | sed "s/^/RESULT $1 /"
+adb shell am start -W -n $P/me.kavishdevar.librepods.BenchActivity --es counts "${COUNTS:-100,0,10,500}" | grep -i "status\|error" | sed "s/^/RESULT $1 /"
 for i in $(seq 150); do
   sleep 5
   adb logcat -d -s LABRESULT | grep -q " done$" && break

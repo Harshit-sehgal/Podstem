@@ -31,7 +31,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.kavishdevar.librepods.audio.decodeRecording
 import me.kavishdevar.librepods.core.data.audio.MicrophoneState
 import me.kavishdevar.librepods.core.data.recording.RecordingState
 import me.kavishdevar.librepods.core.devices.*
@@ -109,7 +108,7 @@ class BenchActivity : ComponentActivity() {
             }
         }
         val sound = intent.getStringExtra("sound")
-        lifecycleScope.launch { if (sound == null) runAll() else play(BackgroundSound.valueOf(sound)) }
+        lifecycleScope.launch { if (sound == null) runAll() else play(sound.toInt()) }
     }
 
     override fun onDestroy() { running = false; super.onDestroy() }
@@ -165,35 +164,39 @@ class BenchActivity : ComponentActivity() {
 
     private val advert: (Int) -> Unit = { state(device.state.value.copy(battery = battery())) }
 
-    /** Plays a background sound on the emulator's own speaker, for lab/sound.sh to look at from outside. */
-    private suspend fun play(sound: BackgroundSound) {
+    /** How long each background sound takes from asking for it to its first samples. apply.sh puts [heard] into the player. */
+    private suspend fun play(times: Int) {
         running = false
-        sound.recording?.let { recording ->
-            withContext(Dispatchers.IO) {
-                repeat(3) {
-                    val start = SystemClock.elapsedRealtime()
-                    val samples = decodeRecording(this@BenchActivity, recording).size
-                    say("$sound.decode ms=${SystemClock.elapsedRealtime() - start} kb=${samples / 512} seconds=${samples / 96_000}")
-                }
-            }
-        }
         val speaker = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .first { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-        ListenService.start(this, Listening.Sound(sound), speaker)
-        delay(6000)
-        say("$sound.playing ${ListenService.active.value}")
-        say("ready")
-        delay(75_000)
-        ListenService.paused.value = true
-        say("$sound.paused"); delay(4000)
-        ListenService.paused.value = false
-        say("$sound.resumed"); delay(4000)
-        val start = SystemClock.uptimeMillis()
-        ListenService.stop(this)
-        main.post { say("$sound.stop main_blocked_ms=${SystemClock.uptimeMillis() - start}") }
-        delay(1000)
-        say("$sound.stopped active=${ListenService.active.value}")
+        repeat(times) {
+            for (sound in BackgroundSound.entries) {
+                asked = SystemClock.elapsedRealtime()
+                ListenService.start(this, Listening.Sound(sound), speaker)
+                delay(8000)
+                if (asked != 0L) say("$sound never started")
+                ListenService.stop(this)
+                delay(1000)
+            }
+        }
+        // stop while the file is still being decoded: the main thread waits for the player to end
+        for (wait in listOf(50L, 200L, 600L)) {
+            ListenService.start(this, Listening.Sound(BackgroundSound.RAIN), speaker)
+            delay(wait)
+            val start = SystemClock.uptimeMillis()
+            ListenService.stop(this)
+            main.post { say("stop_after_$wait main_blocked_ms=${SystemClock.uptimeMillis() - start}") }
+            delay(3000)
+        }
         say("done")
+    }
+
+    companion object {
+        @Volatile var asked = 0L
+        @JvmStatic fun heard(what: Any) {
+            if (asked != 0L) Log.w("LABRESULT", "$what first_audio_ms=${SystemClock.elapsedRealtime() - asked}")
+            asked = 0
+        }
     }
 
     private suspend fun runAll() {
