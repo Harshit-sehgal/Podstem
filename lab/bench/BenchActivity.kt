@@ -11,6 +11,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,6 +38,7 @@ import me.kavishdevar.librepods.core.devices.*
 import me.kavishdevar.librepods.core.utils.HeadTracking
 import me.kavishdevar.librepods.presentation.design.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.navigation.*
+import me.kavishdevar.librepods.presentation.overlays.IslandState
 import me.kavishdevar.librepods.services.BackgroundSound
 import me.kavishdevar.librepods.services.ListenService
 import me.kavishdevar.librepods.services.Listening
@@ -108,7 +110,7 @@ class BenchActivity : ComponentActivity() {
             }
         }
         val sound = intent.getStringExtra("sound")
-        lifecycleScope.launch { if (sound == null) runAll() else play(sound.toInt()) }
+        lifecycleScope.launch { if (intent.hasExtra("third")) third() else if (sound == null) runAll() else play(sound.toInt()) }
     }
 
     override fun onDestroy() { running = false; super.onDestroy() }
@@ -199,6 +201,75 @@ class BenchActivity : ComponentActivity() {
         }
     }
 
+    /** Time until a new overlay window is drawn, and how long asking for it keeps the main thread. */
+    private suspend fun overlay(name: String, show: () -> Unit) {
+        val before = WindowInspector.getGlobalWindowViews().toSet()
+        worst = 0
+        val start = SystemClock.uptimeMillis()
+        val cpu = SystemClock.currentThreadTimeMillis()
+        show()
+        val returned = SystemClock.uptimeMillis() - start
+        var drawn = 0L
+        val view = (WindowInspector.getGlobalWindowViews() - before).firstOrNull()
+        val draws = intArrayOf(0)
+        view?.viewTreeObserver?.addOnDrawListener { if (drawn == 0L) drawn = SystemClock.uptimeMillis() - start; draws[0]++ }
+        delay(3000)
+        say("$name.show returned_ms=$returned first_draw_ms=$drawn worst_freeze_ms=$worst main_cpu_ms=${SystemClock.currentThreadTimeMillis() - cpu} new_window=${view != null}")
+        val from = draws[0]
+        look("$name.shown", 5)
+        say("$name.shown draws_per_s=${(draws[0] - from) / 5}")
+    }
+
+    private val level: (Int) -> Unit = { i ->
+        device.updateMicrophoneState { MicrophoneState(true, i.toLong(), 0, i * 30L, 0.5f + 0.4f * sin(i / 5f)) }
+    }
+
+    /** Pages while a recording runs, the overlays, and dragging a slider in the settings. */
+    private suspend fun third() {
+        val mac = device.macAddress
+        delay(3000)
+        recordings(0)
+        open("warm", Screen.AppleScreen(mac), false); open("warm", Screen.Recording(mac), false)
+        for ((name, screen) in listOf("airpods" to Screen.AppleScreen(mac), "list" to Screen.DeviceList, "recorder" to Screen.Recording(mac), "airpods_again" to Screen.AppleScreen(mac))) {
+            open(name, screen, false)
+            look("$name.quiet")
+            state(device.state.value.copy(recordingState = RecordingState(true, app.recordingRepository.createRecording())))
+            delay(1500)
+            look("$name.while_recording", everyMs = 7, change = level)
+            state(device.state.value.copy(recordingState = RecordingState()))
+            device.updateMicrophoneState { MicrophoneState() }
+        }
+        shown = null
+        delay(1000)
+        val settings = app.appDataRepository.settings.value
+        for (video in listOf(false, true)) {
+            app.appDataRepository.updateSettings { it.copy(proximityCardSettings = it.proximityCardSettings.copy(useVideo = video)) }
+            delay(1000)
+            repeat(3) {
+                overlay("card_video_$video") { app.proximityCardWindow.show("Bench", battery()) }
+                app.proximityCardWindow.close()
+                delay(1500)
+            }
+        }
+        repeat(3) {
+            overlay("island") { app.islandWindow.show("Bench", 80, keepOpen = true) }
+            app.islandWindow.changeState(IslandState.COMPACT)
+            delay(2000)
+            look("island_compact.shown", 5)
+            app.islandWindow.close()
+            delay(1500)
+        }
+        for ((name, screen) in listOf("settings" to Screen.AppSettings, "island_page" to Screen.IslandSettings)) {
+            open(name, screen, false)
+            look("$name.slider_60_per_s", everyMs = 16) { i ->
+                app.appDataRepository.updateSettings { it.copy(islandSettings = it.islandSettings.copy(offsetY = (i % 100).toFloat())) }
+            }
+        }
+        app.appDataRepository.updateSettings { settings }
+        delay(500)
+        say("done")
+    }
+
     private suspend fun runAll() {
         val mac = device.macAddress
         delay(3000)
@@ -226,7 +297,7 @@ class BenchActivity : ComponentActivity() {
         look("airpods.while_recording_133_per_s", everyMs = 7) { i ->
             device.updateMicrophoneState { MicrophoneState(true, i.toLong(), 0, i * 30L, 0.5f + 0.4f * sin(i / 5f)) }
         }
-        state(device.state.value.copy(recordingState = RecordingState(), microphoneState = MicrophoneState()))
+        state(device.state.value.copy(recordingState = RecordingState()))
 
         repeat(2) { open("airpods", Screen.AppleScreen(mac)) }
         look("airpods.adverts", everyMs = 500, change = advert)
