@@ -104,19 +104,12 @@ fun RecordingScreen(
     val state = uiState.state
 
     val locale = LocalLocale.current.platformLocale
-    val datePattern = DateFormat.getBestDateTimePattern(
-        locale,
-        "yMMMd"
-    )
-
-    val timePattern = DateFormat.getBestDateTimePattern(
-        locale,
-        "jms"
-    )
-
-    val formatter = DateTimeFormatter.ofPattern(
-        "$datePattern - $timePattern"
-    )
+    // a new one each time would also build the visible rows again
+    val formatter = remember(locale) {
+        val datePattern = DateFormat.getBestDateTimePattern(locale, "yMMMd")
+        val timePattern = DateFormat.getBestDateTimePattern(locale, "jms")
+        DateTimeFormatter.ofPattern("$datePattern - $timePattern")
+    }
 
     val context = LocalContext.current
     val backdrop = rememberLayerBackdrop()

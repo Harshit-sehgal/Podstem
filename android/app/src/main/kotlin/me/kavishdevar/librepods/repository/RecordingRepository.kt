@@ -36,19 +36,20 @@ class RecordingRepository(
         )
     }
 
-    /** Newest first. Opens each file for its length. */
-    suspend fun recordings(): List<Recording> = withContext(Dispatchers.IO) {
-        recordingsDir
-            .listFiles { f -> f.extension == "wav" }
-            ?.map {
-                Recording(
-                    uuid = Uuid.parse(it.name.split("_")[0]),
-                    file = it,
-                    createdAt = Instant.fromEpochMilliseconds(it.lastModified()),
-                    seconds = runCatching { WavWriter.seconds(it) }.getOrDefault(0)
-                )
-            }
-            ?.sortedByDescending { it.createdAt }
-            ?: emptyList()
-    }
+    suspend fun recordings(): List<Recording> = withContext(Dispatchers.IO) { readRecordings(recordingsDir) }
 }
+
+/** Newest first. Opens each file for its length; one that can't be read counts as empty. */
+fun readRecordings(folder: File): List<Recording> =
+    folder
+        .listFiles { f -> f.extension == "wav" }
+        ?.map {
+            Recording(
+                uuid = Uuid.parse(it.name.split("_")[0]),
+                file = it,
+                createdAt = Instant.fromEpochMilliseconds(it.lastModified()),
+                seconds = runCatching { WavWriter.seconds(it) }.getOrDefault(0)
+            )
+        }
+        ?.sortedByDescending { it.createdAt }
+        ?: emptyList()
