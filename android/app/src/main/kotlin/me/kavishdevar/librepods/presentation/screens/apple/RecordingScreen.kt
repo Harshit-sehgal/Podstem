@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -47,6 +48,8 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.audio.VoiceIsolationSettings
@@ -74,6 +77,7 @@ fun RecordingScreenRoute(
 
     RecordingScreen(
         uiState = uiState,
+        microphoneLevel = viewModel.microphoneLevel,
         navigateBack = navigateBack,
         recordings = recordings,
         delete = {
@@ -88,6 +92,7 @@ fun RecordingScreenRoute(
 @Composable
 fun RecordingScreen(
     uiState: AppleUiState,
+    microphoneLevel: Flow<Float>,
     navigateBack: (() -> Unit)?,
     recordings: List<Recording>,
     delete: (Recording) -> Unit,
@@ -125,16 +130,20 @@ fun RecordingScreen(
         mutableStateListOf<Float>()
     }
 
-    LaunchedEffect(state.microphoneState.level) {
+    LaunchedEffect(state.recordingState.isRecording) {
         if (!state.recordingState.isRecording) {
             history.clear()
             return@LaunchedEffect
         }
 
-        history += state.microphoneState.level
+        // at most one bar for each frame on the screen, however fast the levels come
+        microphoneLevel.conflate().collect { level ->
+            history += level
 
-        while (history.size > 240) {
-            history.removeAt(0)
+            while (history.size > 240) {
+                history.removeAt(0)
+            }
+            withFrameNanos {}
         }
     }
 
@@ -217,7 +226,7 @@ fun RecordingScreen(
 //                        todo: duration is wrong, don't do +30ms
 //                        Text(
 //                            text = buildString {
-//                                val total = state.microphoneState.durationMs
+//                                val total = microphoneState.durationMs
 //
 //                                append((total / 60000).toString().padStart(2, '0'))
 //                                append(':')
