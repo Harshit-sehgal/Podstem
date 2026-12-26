@@ -61,7 +61,6 @@ fun PermissionsPage(
     onForward: () -> Unit
 ) {
 
-
     val context = LocalContext.current
     val canDrawOverlays = remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
@@ -79,7 +78,6 @@ fun PermissionsPage(
             "android.permission.ANSWER_PHONE_CALLS"
         )
     )
-
 
     val notificationPermissionState = rememberPermissionState("android.permission.POST_NOTIFICATIONS")
 

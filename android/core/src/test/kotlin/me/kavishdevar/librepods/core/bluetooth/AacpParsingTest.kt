@@ -8,10 +8,22 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.parseCapabilities
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.AudioSourceType
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.Capability
 import me.kavishdevar.librepods.core.devices.BatteryComponent
+import me.kavishdevar.librepods.core.devices.BatteryStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AacpParsingTest {
+    @Test
+    fun `simulated left bud charges while right and case keep their levels`() {
+        val fixture = requireNotNull(javaClass.getResource("/simulator-battery.hex"))
+        val batteries = BatteryInfoPacket.parse(fixture.readText().trim().hexToByteArray())
+            .batteries.associateBy { it.component }
+        assertEquals(15, batteries.getValue(BatteryComponent.LEFT).level)
+        assertEquals(BatteryStatus.CHARGING, batteries.getValue(BatteryComponent.LEFT).status)
+        assertEquals(81, batteries.getValue(BatteryComponent.RIGHT).level)
+        assertEquals(57, batteries.getValue(BatteryComponent.CASE).level)
+    }
+
     private fun bytes(hex: String) = hex.replace(" ", "").hexToByteArray()
 
     @Test

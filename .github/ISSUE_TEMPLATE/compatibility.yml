@@ -1,0 +1,72 @@
+name: Share device compatibility
+description: Tell other users what worked, even if everything went well
+title: "[Compatibility] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports are public. Omit addresses, serial numbers, location, private notifications and raw logs.
+        Choose the results you tested. Leave other fields blank. Please use the bug form for a specific problem.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Phone, Android version, AirPods model and Podstem version
+      description: Type these details or paste the reviewed snapshot from Settings → Help & feedback if available. Include the AirPods model manually if disconnected.
+      placeholder: Galaxy S23, Android 17, AirPods Pro 3, Podstem 1.0.0-beta.1
+    validations:
+      required: true
+  - type: dropdown
+    id: battery
+    attributes:
+      label: Battery levels after opening the case
+      options:
+        - Works
+        - Intermittent
+        - Failed
+        - Unavailable on this setup
+        - Untested
+  - type: dropdown
+    id: ears
+    attributes:
+      label: Ear detection during playback
+      options:
+        - Works
+        - Intermittent
+        - Failed
+        - Unavailable on this setup
+        - Untested
+  - type: dropdown
+    id: reconnect
+    attributes:
+      label: Reconnection after closing and reopening the case
+      options:
+        - Works
+        - Intermittent
+        - Failed
+        - Unavailable on this setup
+        - Untested
+  - type: dropdown
+    id: noise
+    attributes:
+      label: Noise control while wearing the AirPods
+      options:
+        - Works
+        - Intermittent
+        - Failed
+        - Unavailable on this setup
+        - Untested
+  - type: dropdown
+    id: gestures
+    attributes:
+      label: Head gestures during a call
+      options:
+        - Works
+        - Intermittent
+        - Failed
+        - Unavailable on this setup
+        - Untested
+  - type: textarea
+    id: details
+    attributes:
+      label: Other observations
+      description: Mention any root, bypass, battery settings or firmware details relevant to your test.

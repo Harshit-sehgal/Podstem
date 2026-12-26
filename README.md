@@ -22,16 +22,20 @@ contributors, who worked out how AirPods talk and wrote most of the code here. S
 > This is a beta, tested on one phone and one pair: a Samsung Galaxy S23 with Android 17 and AirPods
 > Pro 3. Check the table below before you install it.
 
+**Tried Podstem?** [Share your results](https://github.com/Harshit-sehgal/Podstem/issues/new?template=compatibility.yml) even if everything worked. [Check device reports and the two-minute test](COMPATIBILITY.md).
+
 Podstem is open to contributors. The most useful thing you can do is try it and
 [report](https://github.com/Harshit-sehgal/Podstem/issues/new/choose) what works on your phone and AirPods.
 Code changes are welcome too; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Will it work on my phone?
 
+These are expected capabilities. For observed results see [device reports](COMPATIBILITY.md).
+
 | Phone | What you get |
 | --- | --- |
 | Android 17, any maker | Everything not marked "root" |
-| Pixel with Android 16 (March 2026 update or later) | Everything not marked "root" |
+| Google Pixel with Android 16 and a build ID starting with CP1A | Everything not marked "root" |
 | OnePlus, Oppo or Realme with Android 16 | Everything not marked "root" |
 | Any other phone with Android 13 or later | Basics only: battery, ear detection, popups, alerts, announcements, finding |
 | Rooted phone with Xposed | Everything |
@@ -106,7 +110,7 @@ An AI coding tool, Claude Code, wrote much of the code this fork adds.
    Allow installing from that source when Android asks.
 2. Pair the AirPods in the phone's Bluetooth settings: open the lid and hold the button on the case
    until the light flashes white. AirPods 4 and AirPods Pro 3 have no button: double-tap the front of the case instead.
-3. Open Podstem and grant the permissions. On Android 17, choose **Allow** when it asks to access the
+3. Open Podstem and allow Bluetooth. Other permissions are optional. On Android 17, choose **Allow** when it asks to access the
    AirPods.
 
 To check the download, compare `sha256sum Podstem-*.apk` with the checksum in the release notes.
@@ -124,7 +128,7 @@ To check the download, compare `sha256sum Podstem-*.apk` with the checksum in th
 
 Everything Podstem reads or stores stays on your phone. It has no internet permission, no analytics
 and no ads. Location, microphone, notification access and accessibility are optional and each is used
-only for the feature that asks for it.
+only for the feature that asks for it. In builds with Help & feedback, copying a snapshot puts it on the system clipboard. You choose what to paste into a public issue.
 
 ## Build
 

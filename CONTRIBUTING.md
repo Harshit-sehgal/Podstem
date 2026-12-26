@@ -33,3 +33,11 @@ gestures or audio on real AirPods as well.
 ## License
 
 Contributions are accepted under the [GPL-3.0](LICENSE), the license of the project.
+
+## Check the community beta
+
+Run `python tools/test_fake_airpods.py` from the repository root after installing Bumble. This exercises case, ear and battery changes across all simulated models without an emulator. The core test suite parses the same battery fixture. Keep changes to the fixture and parser expectations in sync.
+
+For a UI check, start fresh on Android 13–17 emulators. Verify that Privacy → Compatibility → Permissions works in both directions, and that a Bluetooth grant alone lets you continue. Confirm that Phone, Health Connect and overlays stay optional. Open Settings → Help & feedback with and without a connection. Compare the copied text to the preview and verify that GitHub opens without including the snapshot in the URL.
+
+For physical tests, follow [the device checklist](COMPATIBILITY.md). Link reproducible failures to a bug and include the first affected version if known.
