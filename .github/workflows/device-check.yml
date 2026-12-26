@@ -33,7 +33,7 @@ jobs:
           cd android
           ./gradlew :app:assembleFossRelease --console=plain
           mkdir ../test-apks
-          cp app/build/outputs/apk/foss/release/app-foss-release.apk ../test-apks/current.apk
+          cp app/build/outputs/apk/foss/release/app-foss-release.apk "$RUNNER_TEMP/candidate.apk"
       - name: Prepare an emulator-only upgrade pair
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,10 +42,14 @@ jobs:
           echo "0bca190e4ab6025bc76ca207800ac8d2ef2dce26e7ffcafd65742081c29baeb6  $RUNNER_TEMP/base.apk" | sha256sum -c -
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify "$RUNNER_TEMP/base.apk"
-          # Only the disposable CI debug key signs these two test packages.
-          "$signer" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
-            --out test-apks/previous.apk "$RUNNER_TEMP/base.apk"
-          "$signer" verify test-apks/current.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.p12" -storepass android -alias emulator \
+            -dname "CN=Disposable UI test" -keyalg RSA -keysize 2048 -validity 2
+          for pair in previous:base current:candidate; do
+            output="test-apks/${pair%:*}.apk"
+            "$signer" sign --ks "$RUNNER_TEMP/emulator.p12" --ks-pass pass:android --key-pass pass:android \
+              --out "$output" "$RUNNER_TEMP/${pair#*:}.apk"
+            "$signer" verify "$output"
+          done
       - uses: actions/upload-artifact@v5
         with:
           name: emulator-only-debug-signed
