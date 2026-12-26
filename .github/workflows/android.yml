@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_beta_2:
+        description: Verify the beta 1 signing identity and publish Podstem beta 2
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,3 +47,75 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Test, lint and build
         run: ./gradlew :app:testFossDebugUnitTest :core:testDebugUnitTest :app:lintVitalFossRelease :app:assembleFossDebug --console=plain
+
+  publish-beta:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_beta_2 && github.ref == 'refs/heads/main' && github.repository == 'Harshit-sehgal/Podstem'
+    needs: [check, simulator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Require the original Android signing configuration
+        env:
+          CONFIGURED: ${{ secrets.RELEASE_KEYSTORE_FILE != '' && secrets.RELEASE_STORE_PASSWORD != '' && secrets.RELEASE_KEY_ALIAS != '' && secrets.RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::error::Original Android signing configuration is incomplete. See CONTRIBUTING.md."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the optimized APK without release credentials
+        working-directory: android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          ./gradlew :app:assembleFossRelease --console=plain
+          ./gradlew -q printAppVersion | grep -Fx 'VERSION_NAME=1.0.0-beta.2'
+      - name: Verify the published reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.0-beta.1 -p 'Podstem-1.0.0-beta.1.apk' -O "$RUNNER_TEMP/base.apk"
+          echo "0bca190e4ab6025bc76ca207800ac8d2ef2dce26e7ffcafd65742081c29baeb6  $RUNNER_TEMP/base.apk" | sha256sum -c -
+      - name: Sign and check update compatibility
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_FILE }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          umask 077
+          store=$(mktemp)
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$store"
+          unset KEYSTORE
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          apk=Podstem-1.0.0-beta.2.apk
+          "$signer" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "$apk" android/app/build/outputs/apk/foss/release/app-foss-release.apk
+          certificate() {
+            "$signer" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+          }
+          previous=$(certificate "$RUNNER_TEMP/base.apk")
+          current=$(certificate "$apk")
+          [[ -n "$previous" && "$current" == "$previous" ]] || { echo "::error::This key cannot update beta 1."; exit 1; }
+          sha256sum "$apk" > "$apk.sha256"
+      - name: Publish the verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          existing=$(git ls-remote --tags origin refs/tags/v1.0.0-beta.2)
+          test -z "$existing"
+          sha256sum --check Podstem-1.0.0-beta.2.apk.sha256
+          gh release create v1.0.0-beta.2 --target "$GITHUB_SHA" --prerelease \
+            --title 'Podstem 1.0.0 beta 2' --notes-file docs/beta-2.md \
+            Podstem-1.0.0-beta.2.apk Podstem-1.0.0-beta.2.apk.sha256
