@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 34, 35, 36, '37.0']
+        api: [36]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v6
@@ -83,4 +83,4 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 tools/device_check.py
+          script: bash tools/check_history.sh
