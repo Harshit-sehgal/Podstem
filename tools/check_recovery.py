@@ -40,15 +40,19 @@ def main():
     shell("svc", "bluetooth", "enable")
     find("No AirPods paired")
     print("Bluetooth off/on passed", api, flush=True)
-    shell("pm", "revoke", PACKAGE, "android.permission.BLUETOOTH_CONNECT")
+    for perm in ("BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT"):
+        shell("pm", "revoke", PACKAGE, "android.permission." + perm)
+    print([l.strip() for l in shell("dumpsys","package",PACKAGE).splitlines() if "BLUETOOTH" in l and "granted" in l],flush=True)
     time.sleep(2)
     launch()
-    find("Bluetooth permission needed")
+    state = find("Bluetooth permission needed", "No AirPods paired", "Bluetooth is off")
+    print("Revoked state", state, flush=True)
     find("settings", "Settings", tap=True)
     find("Help & feedback", tap=True, scroll=True)
     find("Copy diagnostics")
     root = ElementTree.fromstring(adb("exec-out","cat","/sdcard/device-check.xml"))
     preview = next(n.get("text") for n in root.iter("node") if "Podstem 1.0.0-beta.2" in n.get("text",""))
+    print("Preview", preview, flush=True)
     assert "Bluetooth connect granted: false" in preview
     assert "Connected models: none detected" in preview
     assert not re.search(r"(?i)([a-f0-9]{2}:){5}[a-f0-9]{2}|serial|@|https?://", preview)
@@ -61,6 +65,7 @@ def main():
     for p in ("POST_NOTIFICATIONS","READ_PHONE_STATE","ANSWER_PHONE_CALLS","RECORD_AUDIO","ACCESS_FINE_LOCATION","ACCESS_COARSE_LOCATION","health.WRITE_HEART_RATE"):
         assert f"android.permission.{p}: granted=true" not in perms, p
     print("Recovery and optional permissions passed", api, flush=True)
+    assert state == "Bluetooth permission needed"
 
 
 if __name__ == "__main__":
