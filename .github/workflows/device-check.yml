@@ -50,7 +50,7 @@ jobs:
               --out "$output" "$RUNNER_TEMP/${pair#*:}.apk"
             "$signer" verify "$output"
           done
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: emulator-only-debug-signed
           path: test-apks/*.apk
@@ -62,10 +62,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 34, 35, 36, 37]
+        api: [33, 34, 35, 36, '37.0']
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           name: emulator-only-debug-signed
           path: test-apks
