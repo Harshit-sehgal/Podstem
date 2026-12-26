@@ -40,7 +40,7 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Device as HealthConnectDevice
 import androidx.health.connect.client.records.HeartRateRecord
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
@@ -1625,7 +1625,7 @@ class LibrePodsService: Service() {
         val deviceType = if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) >= 7
-        ) Device.TYPE_HEARABLE else Device.TYPE_UNKNOWN
+        ) HealthConnectDevice.TYPE_HEARABLE else HealthConnectDevice.TYPE_UNKNOWN
 
         val start = (samples.first().timestamp - interval).toJavaInstant()
         val end = samples.last().timestamp.toJavaInstant()
@@ -1636,7 +1636,7 @@ class LibrePodsService: Service() {
             endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(end),
             samples = samples.map { HeartRateRecord.Sample(time = it.timestamp.toJavaInstant(), beatsPerMinute = it.bpm.toLong()) },
             metadata = androidx.health.connect.client.records.metadata.Metadata.autoRecorded(
-                device = Device(type = deviceType)
+                device = HealthConnectDevice(type = deviceType)
             )
         )
 

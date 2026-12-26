@@ -46,4 +46,4 @@ For physical tests, follow [the device checklist](COMPATIBILITY.md). Link reprod
 
 On the original signing machine, use a clean, up-to-date main checkout, GitHub CLI, JDK 21 and Android SDK build tools. Set ANDROID_HOME. Keep RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD in the ignored android/local.properties file. The store path is absolute or relative to android/app.
 
-Run `bash tools/release-beta.sh` to test, build and verify the APK against the certificate of the published beta 1. Check the upgrade on a phone, then run `bash tools/release-beta.sh --publish` to rebuild, verify and publish the prerelease and checksum. Never commit the signing files.
+Run `bash tools/release-beta.sh` to test, build and verify the APK against the certificate of the published beta 1. Check that exact APK on a phone, then run `bash tools/release-beta.sh --publish` to recheck its checksum, commit and signing certificate and publish it without rebuilding. Never commit the signing files.
