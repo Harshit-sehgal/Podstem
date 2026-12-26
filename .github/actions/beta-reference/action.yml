@@ -1,0 +1,11 @@
+name: Cache beta 1 APK
+description: Verify the original APK on every use and refill from Git on a cache miss.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/base.apk
+        key: podstem-beta-1-${{ hashFiles('tools/beta-reference.sh') }}
+    - shell: bash
+      run: bash tools/beta-reference.sh "$RUNNER_TEMP/base.apk"

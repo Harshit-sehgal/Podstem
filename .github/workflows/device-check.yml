@@ -1,9 +1,16 @@
 name: Android device check
 on:
   workflow_dispatch:
+    inputs:
+      cache_only:
+        description: Verify and warm the beta 1 APK cache without running emulators
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/device-check.yml'
+      - '.github/actions/beta-reference/**'
+      - 'tools/beta-reference.sh'
       - 'tools/device_check.py'
       - 'android/app/src/main/**/onboarding/**'
       - 'android/app/src/main/**/FeedbackSection.kt'
@@ -17,7 +24,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  warm-cache:
+    if: inputs.cache_only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/beta-reference
+
   package:
+    if: ${{ !inputs.cache_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -34,12 +49,9 @@ jobs:
           ./gradlew :app:assembleFossRelease --console=plain
           mkdir ../test-apks
           cp app/build/outputs/apk/foss/release/app-foss-release.apk "$RUNNER_TEMP/candidate.apk"
+      - uses: ./.github/actions/beta-reference
       - name: Prepare an emulator-only upgrade pair
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.0.0-beta.1 -R Harshit-sehgal/Podstem -p 'Podstem-1.0.0-beta.1.apk' -O "$RUNNER_TEMP/base.apk"
-          echo "0bca190e4ab6025bc76ca207800ac8d2ef2dce26e7ffcafd65742081c29baeb6  $RUNNER_TEMP/base.apk" | sha256sum -c -
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify "$RUNNER_TEMP/base.apk"
           keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.p12" -storepass android -alias emulator \

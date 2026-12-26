@@ -38,6 +38,8 @@ Contributions are accepted under the [GPL-3.0](LICENSE), the license of the proj
 
 Run `python tools/test_fake_airpods.py` from the repository root after installing Bumble. This exercises case, ear and battery changes across all simulated models without an emulator. The core test suite parses the same battery fixture. Keep changes to the fixture and parser expectations in sync.
 
+Start a **new** Android device check from main instead of rerunning historical jobs, which can still fetch release assets. The workflow checks the cached beta 1 APK against its pinned SHA-256. On a miss it reads the original APK from a pinned commit on `ci-fixtures/beta-1`. Keep this branch available. Select `cache_only` to warm or check the cache without starting emulators. If verification fails, inspect the fixture and remove the bad Actions cache before retrying.
+
 For a UI check, start fresh on Android 13–17 emulators. Verify that Privacy → Compatibility → Permissions works in both directions, and that a Bluetooth grant alone lets you continue. Confirm that Phone, Health Connect and overlays stay optional. Open Settings → Help & feedback with and without a connection. Compare the copied text to the preview and verify that GitHub opens without including the snapshot in the URL.
 
 For physical tests, follow [the device checklist](COMPATIBILITY.md). Link reproducible failures to a bug and include the first affected version if known.
@@ -51,7 +53,7 @@ From **Actions → Android → Run workflow**, select main and enable the beta 2
 - RELEASE_KEYSTORE_FILE holds the base64-encoded original keystore.
 - RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD match the original release configuration.
 
-Never paste these into issues, logs or chat. The workflow runs the tests, builds the optimized APK, signs it separately and checks the signing certificate against the pinned beta 1 download before publishing a prerelease. It stops if main moves or the tag already exists.
+Never paste these into issues, logs or chat. The workflow runs the tests, builds the optimized APK, signs it separately and checks the signing certificate against the verified beta 1 APK before publishing a prerelease. It stops if main moves or the tag already exists.
 
 ### Local signing
 

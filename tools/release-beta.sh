@@ -29,10 +29,7 @@ if [[ "$commit" != "$(gh api "repos/$repo/commits/main" --jq .sha)" ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-gh release download v1.0.0-beta.1 -R "$repo" -p 'Podstem-1.0.0-beta.1.apk' -O "$tmp/reference.apk"
-digest() { shasum -a 256 "$1" | awk '{print $1}'; }
-[[ "$(digest "$tmp/reference.apk")" == 0bca190e4ab6025bc76ca207800ac8d2ef2dce26e7ffcafd65742081c29baeb6 ]] ||
-    { echo "Unexpected reference APK." >&2; exit 1; }
+bash tools/beta-reference.sh "$tmp/reference.apk"
 certificate() {
     "$signer" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
 }
