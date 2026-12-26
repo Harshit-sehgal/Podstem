@@ -31,7 +31,7 @@ fun DeviceInfoCard() {
 
         styledListItem(
             contentText = stringResource(R.string.version),
-            supportingText = "${Build.ID} (${Build.VERSION.SDK_INT_FULL})",
+            supportingText = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             enabled = false
         )
 

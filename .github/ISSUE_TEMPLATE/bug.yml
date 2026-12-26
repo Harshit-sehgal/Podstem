@@ -6,32 +6,19 @@ body:
     id: what
     attributes:
       label: What happened, and what did you expect?
-      description: Please leave out serial numbers and Bluetooth addresses.
+      description: This report is public. Leave out serial numbers, Bluetooth addresses, locations and raw logs.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: How can it be repeated?
-  - type: input
-    id: phone
+  - type: textarea
+    id: setup
     attributes:
-      label: Phone and Android version
-      placeholder: Galaxy S23, Android 17
-    validations:
-      required: true
-  - type: input
-    id: airpods
-    attributes:
-      label: AirPods model
-      placeholder: AirPods Pro 3
-    validations:
-      required: true
-  - type: input
-    id: version
-    attributes:
-      label: Podstem version
-      placeholder: 1.0.0-beta.1
+      label: Phone, Android version, AirPods model and Podstem version
+      description: Type these details or paste the reviewed snapshot from Settings → Help & feedback if available. Include the AirPods model manually if disconnected.
+      placeholder: Galaxy S23, Android 17, AirPods Pro 3, Podstem 1.0.0-beta.1
     validations:
       required: true
   - type: checkboxes

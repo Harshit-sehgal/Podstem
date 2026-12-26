@@ -66,7 +66,7 @@ fun OnboardingScreen(
     val titles = listOf(
         null,
         stringResource(R.string.privacy_policy),
-        stringResource(R.string.not_supported),
+        stringResource(R.string.compatibility_title),
         stringResource(R.string.permissions),
     )
 
@@ -74,7 +74,7 @@ fun OnboardingScreen(
 
     BackHandler(enabled = state.canScrollBackward) {
         animationScope.launch {
-            val targetItem = if (isSupported && state.currentItem == 3) 1 else state.currentItem - 1
+            val targetItem = (state.currentItem - 1).coerceAtLeast(0)
             state.animateScrollToItem(targetItem)
         }
     }
@@ -182,13 +182,14 @@ fun OnboardingScreen(
                                 PrivacyPolicyPage(
                                     onForward = {
                                         animationScope.launch {
-                                            if (isSupported) state.animateScrollToItem(3) else state.animateScrollToItem(2)
+                                            state.animateScrollToItem(2)
                                         }
                                     }
                                 )
                             }
                             2 -> {
-                                NotSupportedPage(
+                                CompatibilityPage(
+                                    advanced = isSupported,
                                     bypassCompatibilityCheck = {
                                         bypassDeviceCheck(sharedPreferences)
                                         animationScope.launch { state.animateScrollToItem(3) }
@@ -200,7 +201,7 @@ fun OnboardingScreen(
                                 PermissionsPage(
                                     onBackward = {
                                         animationScope.launch {
-                                            if (state.canScrollBackward) state.animateScrollToItem(if (isSupported) 1 else 2)
+                                            if (state.canScrollBackward) state.animateScrollToItem(2)
                                         }
                                     },
                                     onForward = onOnboardingComplete
