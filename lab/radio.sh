@@ -17,16 +17,27 @@ for i in $(seq 1 12); do fake state |grep -q 'aacp=True' && break; sleep 2; done
 fake state
 seen "Noise Cancellation" || true
 grep -o 'text="[^"]\+"' "$O/u.xml" | head -25
+for i in 1 2 3; do
+  if at=$(seen "Not connected"); then adb shell input tap $at; sleep 5; fi
+  fake state |grep 'aacp=True' && break
+  sleep 2
+done
+tail -20 "$O/airpods.txt"
+adb logcat -d -b crash |head -20
+adb logcat -d |grep -E 'LibrePodsService|AACP'|tail -15
 set -eo pipefail
-fake state |grep 'aacp=True'
+trap 'echo failure at line $LINENO; tail -14 "$O/airpods.txt"; adb logcat -d -b crash |head -14' ERR
+fake state | grep 'aacp=True' 
 fake 'ear in in'
 fake 'battery left 15'
-sleep 2
+sleep 4
 first=$(cache)
+echo "first cache bytes ${#first}"
 test -n "$first"
 fake 'control 0D 03'
 sleep 2
 other=$(cache)
+echo "second cache bytes ${#other}"
 test "$first" != "$other"
 fake 'control 0D 02'
 sleep 2
