@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.services
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.audio.GrowingRecording
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -67,16 +68,22 @@ class SoundGenerator(private val sound: BackgroundSound, private val random: Ran
 
 const val LOOP_FADE = LISTEN_SAMPLE_RATE * 4 // frames
 
-/** Repeats [pcm], interleaved stereo, blending its end into its start. */
-class RecordingLoop(private val pcm: ShortArray) : EndlessSound {
-    private val length = pcm.size / 2 - LOOP_FADE
+/** Repeats [recording], blending its end into its start. Begins before the end is there. */
+class RecordingLoop(private val recording: GrowingRecording) : EndlessSound {
+    private val pcm = recording.pcm
+    private var length = Int.MAX_VALUE // until all of it is there
     private var frame = LOOP_FADE // past the blend, which has no end to come from yet
 
-    init {
-        require(length > LOOP_FADE) { "too short to loop" }
-    }
-
     override fun fill(out: ShortArray) {
+        if (length == Int.MAX_VALUE) {
+            // the end of the recording goes into the blend, so stay clear of it until it is known
+            recording.await((frame + out.size / 2 + LOOP_FADE) * 2)
+            if (recording.complete) {
+                length = recording.size / 2 - LOOP_FADE
+                check(length > LOOP_FADE) { "too short to loop" }
+                if (frame == length) frame = 0
+            }
+        }
         for (i in 0 until out.size / 2) {
             for (ear in 0..1) {
                 val now = pcm[frame * 2 + ear]
