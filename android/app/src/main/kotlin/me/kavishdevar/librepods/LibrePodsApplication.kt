@@ -42,14 +42,12 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
     val recordingRepository by lazy { RecordingRepository(applicationContext) }
     val heartRateRepository by lazy { HeartRateRepository(database.heartRateDao()) }
 
-    val healthConnectClient: HealthConnectClient? by lazy {
-        val status = HealthConnectClient.getSdkStatus(this)
-        if (status == HealthConnectClient.SDK_AVAILABLE) {
+    fun getHealthConnectClient(): HealthConnectClient? =
+        if (HealthConnectClient.getSdkStatus(this) == HealthConnectClient.SDK_AVAILABLE) {
             HealthConnectClient.getOrCreate(this)
         } else {
             null
         }
-    }
 
     lateinit var islandWindow: IslandWindow
         private set
