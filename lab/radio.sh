@@ -43,9 +43,12 @@ fake 'control 0D 02'
 sleep 2
 test "$(cache)" = "$first"
 echo 'Listening mode cache round-trip verified'
-fake 'control 0D 03'
-printf "drop\n\n" | timeout 5 nc -q1 localhost 7777 || true
+printf 'control 0D 03\n\n' | nc -q1 localhost 7777 &
+sleep 0.15
+printf 'drop\n\n' | timeout 5 nc -q1 localhost 7777 || true
 sleep 2
+test "$(cache)" = "$other"
+echo 'Disconnect flush passed'
 adb shell pidof "$P"
 adb logcat -b crash -d |head -12
 adb shell "sqlite3 /data/data/$P/databases/librepods.db 'PRAGMA integrity_check;'"
