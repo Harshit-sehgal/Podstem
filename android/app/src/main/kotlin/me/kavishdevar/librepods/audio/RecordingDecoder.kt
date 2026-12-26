@@ -60,8 +60,10 @@ fun decodeRecording(context: Context, @RawRes recording: Int, wanted: () -> Bool
             try {
                 decode(extractor, format, out, wanted)
                 out.end()
-            } catch (e: Exception) {
-                out.end(e)
+            } catch (failure: Throwable) {
+                // Always wake the audio thread, even if codec setup or decoding fails with an Error.
+                out.end(failure)
+                if (failure is Error) throw failure
             } finally {
                 extractor.release()
             }
