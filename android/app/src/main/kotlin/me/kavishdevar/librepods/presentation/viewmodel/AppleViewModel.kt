@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -98,6 +99,9 @@ class AppleViewModel(
             delay(20.seconds)
         }
     }
+
+    /** How loud the microphone is, apart from [uiState] because it changes with every frame. */
+    val microphoneLevel: Flow<Float> = device.microphoneState.map { it.level }.distinctUntilChanged()
 
     private val deviceDetails = combine(
         device.state,
