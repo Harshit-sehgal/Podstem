@@ -27,7 +27,7 @@ adb logcat -d -b crash |head -20
 adb logcat -d |grep -E 'LibrePodsService|AACP'|tail -15
 set -eo pipefail
 trap 'echo failure at line $LINENO; tail -14 "$O/airpods.txt"; adb logcat -d -b crash |head -14' ERR
-fake state | grep 'aacp=True' 
+fake state | grep "aacp=True"
 fake 'ear in in'
 fake 'battery left 15'
 sleep 4
@@ -44,7 +44,7 @@ sleep 2
 test "$(cache)" = "$first"
 echo 'Listening mode cache round-trip verified'
 fake 'control 0D 03'
-fake drop || true
+printf "drop\n\n" | timeout 5 nc -q1 localhost 7777 || true
 sleep 2
 adb shell pidof "$P"
 adb logcat -b crash -d |head -12

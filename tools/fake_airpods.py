@@ -294,7 +294,7 @@ class FakeAirPods:
             self.device.sdp_service_records = {0x10001: a2dp.make_audio_sink_service_sdp_records(0x10001), 0x10002: aacp}
             self.device.pairing_config_factory = lambda connection: PairingConfig(mitm=False)
             self.device.on("connection", self.on_connection)
-            self.device.create_l2cap_server(l2cap.ClassicChannelSpec(psm=AACP_PSM, mtu=1024, mode=l2cap.TransmissionMode.ENHANCED_RETRANSMISSION), self.on_aacp)
+            self.device.create_l2cap_server(l2cap.ClassicChannelSpec(psm=AACP_PSM, mtu=1024, fcs_enabled=True, mode=l2cap.TransmissionMode.ENHANCED_RETRANSMISSION), self.on_aacp)
             await self.device.power_on()
             self.listener = avdtp.Listener.for_device(self.device)
             self.listener.on("connection", self.on_avdtp)
