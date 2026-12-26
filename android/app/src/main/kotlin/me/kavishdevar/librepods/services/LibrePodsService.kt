@@ -52,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -60,8 +61,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -654,22 +653,44 @@ class LibrePodsService: Service() {
             keys[MagicKeyType.ENC_KEY]?.let { encKeyMap[device.macAddress] = it }
             bleManager.updateIrkMap(irkMap.toMap())
             bleManager.updateEncKeyMap(encKeyMap.toMap())
-            if (keys.isNotEmpty() && keys !== saved) appleRepository.saveCacheFromState(device.macAddress, device.state.value)
+            if (keys.isNotEmpty() && keys !== saved) {
+                appleRepository.updateCache(device.macAddress) { cache ->
+                    cache.copy(magicKeys = cache.magicKeys + keys)
+                }
+            }
             saved = keys
         }
     }
 
-    /** Saves the control states once they settle, as on connecting some forty of them come one by one. */
-    private fun CoroutineScope.saveControlStates(device: AppleDevice) = launch {
-        var unsaved: AppleState? = null
-        device.state.distinctUntilChangedBy { it.controlStates }.drop(1).collectLatest { state ->
-            // losing the connection clears them, so what came just before is saved at once
-            if (state.controlStates.isNotEmpty()) {
-                unsaved = state
-                delay(500.milliseconds)
+    /** Saves the control states once they settle, or immediately if disconnect clears them. */
+    private fun CoroutineScope.saveControlStates(device: AppleDevice) {
+        var previous = device.state.value.controlStates
+        launch {
+            var pending = emptyMap<ControlCommandIdentifier, ByteArray>()
+
+            suspend fun savePending() {
+                if (pending.isEmpty()) return
+                withContext(NonCancellable) {
+                    appleRepository.updateCache(device.macAddress) { cache ->
+                        cache.copy(controlStates = cache.controlStates + pending)
+                    }
+                    pending = emptyMap()
+                }
             }
-            unsaved?.let { appleRepository.saveCacheFromState(device.macAddress, it) }
-            unsaved = null
+
+            try {
+                device.state.map { it.controlStates }.distinctUntilChanged().collectLatest { controls ->
+                    if (controls == previous) return@collectLatest
+                    previous = controls
+                    if (controls.isNotEmpty()) {
+                        pending = pending + controls
+                        delay(500.milliseconds)
+                    }
+                    savePending()
+                }
+            } finally {
+                savePending()
+            }
         }
     }
 
@@ -985,7 +1006,9 @@ class LibrePodsService: Service() {
                     Log.d(TAG, "capabilities: ${state.capabilities}")
 
                     if (state.capabilities.isNotEmpty()) {
-                        appleRepository.saveCacheFromState(device.macAddress, state)
+                        appleRepository.updateCache(device.macAddress) { cache ->
+                            cache.copy(capabilities = state.capabilities)
+                        }
                     }
                 }
 
@@ -1050,20 +1073,9 @@ class LibrePodsService: Service() {
                     updateDeviceNotification(device = device)
                 }
 
-                if (state.controlStates != previousState.controlStates) {
-                    Log.i(
-                        TAG,
-                        "control states changed for device ${device.macAddress.toRedactedString()}"
-                    )
-                    Log.d(TAG, "control states: ${state.controlStates}")
-
-                    // on connecting some forty of them come one by one, and only these two are shown
-                    if (state.listeningMode != previousState.listeningMode || state.allowOff != previousState.allowOff) {
-                        updateListeningModeWidgets()
-
-                        Log.d(TAG, "updating notification")
-                        updateDeviceNotification(device = device)
-                    }
+                if (state.listeningMode != previousState.listeningMode || state.allowOff != previousState.allowOff) {
+                    updateListeningModeWidgets()
+                    updateDeviceNotification(device = device)
                 }
 
                 if (state.conversationAwarenessState != previousState.conversationAwarenessState) {

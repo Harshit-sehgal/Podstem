@@ -8,7 +8,7 @@ import me.kavishdevar.librepods.database.apple.AppleDao
 import me.kavishdevar.librepods.database.apple.AppleEntity
 import me.kavishdevar.librepods.core.devices.AppleMetadata
 import me.kavishdevar.librepods.core.devices.AppleSettings
-import me.kavishdevar.librepods.core.devices.AppleState
+
 class AppleRepository(
     private val dao: AppleDao,
 ) {
@@ -28,20 +28,12 @@ class AppleRepository(
         mutex.withLock { dao.updateMetadata(macAddress, metadata) }
     }
 
-    suspend fun saveCache(macAddress: MacAddress, cache: AppleCache) {
-        mutex.withLock { dao.saveCache(macAddress, cache) }
-    }
-
-    /** Keeps what was cached where [state] holds nothing, as right after connecting. */
-    suspend fun saveCacheFromState(macAddress: MacAddress, state: AppleState) = mutex.withLock {
-        val cached = dao.get(macAddress)?.cache ?: AppleCache()
-        dao.saveCache(
-            macAddress,
-            AppleCache(
-                capabilities = state.capabilities.ifEmpty { cached.capabilities },
-                magicKeys = cached.magicKeys + state.magicKeys,
-                controlStates = cached.controlStates + state.controlStates,
-            )
-        )
+    /** Updates only the fields owned by this observer, with the latest row under the lock. */
+    suspend fun updateCache(macAddress: MacAddress, update: (AppleCache) -> AppleCache) {
+        mutex.withLock {
+            val cached = dao.get(macAddress)?.cache ?: AppleCache()
+            val updated = update(cached)
+            if (updated != cached) dao.saveCache(macAddress, updated)
+        }
     }
 }
