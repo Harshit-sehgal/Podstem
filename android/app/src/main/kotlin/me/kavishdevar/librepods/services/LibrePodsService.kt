@@ -40,6 +40,7 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.metadata.Device as HealthConnectDevice
 import androidx.health.connect.client.records.HeartRateRecord
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
@@ -179,9 +180,6 @@ class LibrePodsService: Service() {
         (application as LibrePodsApplication).recordingRepository
     }
 
-    private val healthConnectClient by lazy {
-        (application as LibrePodsApplication).healthConnectClient
-    }
 
     private val islandWindow: IslandWindow by lazy {
         (application as LibrePodsApplication).islandWindow
@@ -1624,9 +1622,10 @@ class LibrePodsService: Service() {
     }
 
     private fun saveToHealthConnect(samples: List<HeartRateSample>, interval: Duration) {
-        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) < 7) return
-        if (checkSelfPermission(HealthPermission.getWritePermission(HeartRateRecord::class)) != PackageManager.PERMISSION_GRANTED) return
-        val client = healthConnectClient ?: return
+        val deviceType = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) >= 7
+        ) HealthConnectDevice.TYPE_HEARABLE else HealthConnectDevice.TYPE_UNKNOWN
 
         val start = (samples.first().timestamp - interval).toJavaInstant()
         val end = samples.last().timestamp.toJavaInstant()
@@ -1637,14 +1636,18 @@ class LibrePodsService: Service() {
             endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(end),
             samples = samples.map { HeartRateRecord.Sample(time = it.timestamp.toJavaInstant(), beatsPerMinute = it.bpm.toLong()) },
             metadata = androidx.health.connect.client.records.metadata.Metadata.autoRecorded(
-                device = androidx.health.connect.client.records.metadata.Device(type = androidx.health.connect.client.records.metadata.Device.TYPE_HEARABLE)
+                device = HealthConnectDevice(type = deviceType)
             )
         )
 
         // not the service's scope: the last batch is written while the service stops
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.insertRecords(listOf(record))
+                val client = (application as LibrePodsApplication).getHealthConnectClient() ?: return@launch
+                val permission = HealthPermission.getWritePermission(HeartRateRecord::class)
+                if (permission in client.permissionController.getGrantedPermissions()) {
+                    client.insertRecords(listOf(record))
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Error inserting heart rate record", e)
             }

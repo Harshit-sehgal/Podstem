@@ -12,7 +12,7 @@ body:
     attributes:
       label: Phone, Android version, AirPods model and Podstem version
       description: Type these details or paste the reviewed snapshot from Settings → Help & feedback if available. Include the AirPods model manually if disconnected.
-      placeholder: Galaxy S23, Android 17, AirPods Pro 3, Podstem 1.0.0-beta.1
+      placeholder: Galaxy S23, Android 17, AirPods Pro 3, Podstem 1.0.0-beta.2
     validations:
       required: true
   - type: dropdown
