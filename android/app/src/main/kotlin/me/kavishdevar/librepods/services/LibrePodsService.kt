@@ -46,12 +46,14 @@ import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.getOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaInstant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -637,6 +639,7 @@ class LibrePodsService: Service() {
 
                 scope.observeMagicKeys(device)
                 scope.observeAppleState(device)
+                scope.saveControlStates(device)
                 scope.observeAppleSettings(device)
                 scope.observeAppleMetadata(device)
                 scope.observeAppleMicrophoneFrames(device)
@@ -665,8 +668,44 @@ class LibrePodsService: Service() {
             keys[MagicKeyType.ENC_KEY]?.let { encKeyMap[device.macAddress] = it }
             bleManager.updateIrkMap(irkMap.toMap())
             bleManager.updateEncKeyMap(encKeyMap.toMap())
-            if (keys.isNotEmpty() && keys !== saved) appleRepository.saveCacheFromState(device.macAddress, device.state.value)
+            if (keys.isNotEmpty() && keys !== saved) {
+                appleRepository.updateCache(device.macAddress) { cache ->
+                    cache.copy(magicKeys = cache.magicKeys + keys)
+                }
+            }
             saved = keys
+        }
+    }
+
+    /** Saves the control states once they settle, or immediately if disconnect clears them. */
+    private fun CoroutineScope.saveControlStates(device: AppleDevice) {
+        var previous = device.state.value.controlStates
+        launch {
+            var pending = emptyMap<ControlCommandIdentifier, ByteArray>()
+
+            suspend fun savePending() {
+                if (pending.isEmpty()) return
+                withContext(NonCancellable) {
+                    appleRepository.updateCache(device.macAddress) { cache ->
+                        cache.copy(controlStates = cache.controlStates + pending)
+                    }
+                    pending = emptyMap()
+                }
+            }
+
+            try {
+                device.state.map { it.controlStates }.distinctUntilChanged().collectLatest { controls ->
+                    if (controls == previous) return@collectLatest
+                    previous = controls
+                    if (controls.isNotEmpty()) {
+                        pending = pending + controls
+                        delay(500.milliseconds)
+                    }
+                    savePending()
+                }
+            } finally {
+                savePending()
+            }
         }
     }
 
@@ -1008,7 +1047,9 @@ class LibrePodsService: Service() {
                     Log.d(TAG, "capabilities: ${state.capabilities}")
 
                     if (state.capabilities.isNotEmpty()) {
-                        appleRepository.saveCacheFromState(device.macAddress, state)
+                        appleRepository.updateCache(device.macAddress) { cache ->
+                            cache.copy(capabilities = state.capabilities)
+                        }
                     }
                 }
 
@@ -1073,19 +1114,8 @@ class LibrePodsService: Service() {
                     updateDeviceNotification(device = device)
                 }
 
-                if (state.controlStates != previousState.controlStates) {
-                    Log.i(
-                        TAG,
-                        "control states changed for device ${device.macAddress.toRedactedString()}"
-                    )
-                    Log.d(TAG, "control states: ${state.controlStates}")
-
-                    if (state.controlStates.isNotEmpty()) {
-                        appleRepository.saveCacheFromState(device.macAddress, state)
-                    }
+                if (state.listeningMode != previousState.listeningMode || state.allowOff != previousState.allowOff) {
                     updateListeningModeWidgets()
-
-                    Log.d(TAG, "updating notification")
                     updateDeviceNotification(device = device)
                 }
 
@@ -1345,7 +1375,7 @@ class LibrePodsService: Service() {
                             .setOngoing(true)
                     if (device.connectionState.value == ConnectionState.CONNECTED) {
                         // Android shows three actions, so leave out the mode that is on already
-                        val current = device.state.value.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt()
+                        val current = device.state.value.listeningMode
                         listeningModes(device).filter { it != current }.forEach { mode ->
                             updatedNotificationBuilder.addAction(
                                 listeningModeIcon(mode),
