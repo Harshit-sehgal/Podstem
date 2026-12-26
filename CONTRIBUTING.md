@@ -41,3 +41,9 @@ Run `python tools/test_fake_airpods.py` from the repository root after installin
 For a UI check, start fresh on Android 13–17 emulators. Verify that Privacy → Compatibility → Permissions works in both directions, and that a Bluetooth grant alone lets you continue. Confirm that Phone, Health Connect and overlays stay optional. Open Settings → Help & feedback with and without a connection. Compare the copied text to the preview and verify that GitHub opens without including the snapshot in the URL.
 
 For physical tests, follow [the device checklist](COMPATIBILITY.md). Link reproducible failures to a bug and include the first affected version if known.
+
+## Publish beta 2
+
+On the original signing machine, use a clean, up-to-date main checkout, GitHub CLI, JDK 21 and Android SDK build tools. Set ANDROID_HOME. Keep RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD in the ignored android/local.properties file. The store path is absolute or relative to android/app.
+
+Run `bash tools/release-beta.sh` to test, build and verify the APK against the certificate of the published beta 1. Check the upgrade on a phone, then run `bash tools/release-beta.sh --publish` to rebuild, verify and publish the prerelease and checksum. Never commit the signing files.
