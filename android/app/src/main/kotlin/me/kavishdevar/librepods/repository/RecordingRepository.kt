@@ -42,13 +42,16 @@ class RecordingRepository(
 /** Newest first. Opens each file for its length; one that can't be read counts as empty. */
 fun readRecordings(folder: File): List<Recording> =
     folder
-        .listFiles { f -> f.extension == "wav" }
-        ?.map {
+        .listFiles { f -> f.isFile && f.extension == "wav" }
+        ?.mapNotNull { file ->
+            // Ignore unrelated or partially named files in the recordings folder.
+            val uuid = runCatching { Uuid.parse(file.name.substringBefore('_')) }.getOrNull()
+                ?: return@mapNotNull null
             Recording(
-                uuid = Uuid.parse(it.name.split("_")[0]),
-                file = it,
-                createdAt = Instant.fromEpochMilliseconds(it.lastModified()),
-                seconds = runCatching { WavWriter.seconds(it) }.getOrDefault(0)
+                uuid = uuid,
+                file = file,
+                createdAt = Instant.fromEpochMilliseconds(file.lastModified()),
+                seconds = runCatching { WavWriter.seconds(file) }.getOrDefault(0)
             )
         }
         ?.sortedByDescending { it.createdAt }

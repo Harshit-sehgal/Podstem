@@ -35,6 +35,29 @@ class RecordingRepositoryTest {
     }
 
     @Test
+    fun `malformed wav names and wav directories are skipped`() {
+        file(1).writeBytes(ByteArray(10))
+        File(folder.root, "not-a-uuid.wav").writeBytes(ByteArray(44))
+        File(folder.root, "also_bad_uuid.wav").writeBytes(ByteArray(44))
+        File(folder.root, "directory.wav").mkdir()
+
+        assertEquals(listOf(0L), readRecordings(folder.root).map { it.seconds })
+    }
+
+    @Test
+    fun `different filenames with the same uuid stay distinct list entries`() {
+        val uuid = Uuid.random()
+        val first = File(folder.root, "${uuid}_first.wav").apply { writeBytes(ByteArray(44)) }
+        val second = File(folder.root, "${uuid}_second.wav").apply { writeBytes(ByteArray(44)) }
+
+        val recordings = readRecordings(folder.root)
+
+        assertEquals(2, recordings.size)
+        assertEquals(setOf(uuid), recordings.map { it.uuid }.toSet())
+        assertEquals(setOf(first.name, second.name), recordings.map { it.file.name }.toSet())
+    }
+
+    @Test
     fun `no folder yet is no recordings`() {
         assertTrue(readRecordings(File(folder.root, "missing")).isEmpty())
     }
