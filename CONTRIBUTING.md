@@ -44,6 +44,17 @@ For physical tests, follow [the device checklist](COMPATIBILITY.md). Link reprod
 
 ## Publish beta 2
 
+### GitHub Actions
+
+From **Actions → Android → Run workflow**, select main and enable the beta 2 publish checkbox. A normal push or pull request cannot start this job. The maintainer must configure these GitHub Actions repository secrets from the original beta 1 signing machine.
+
+- RELEASE_KEYSTORE_FILE holds the base64-encoded original keystore.
+- RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD match the original release configuration.
+
+Never paste these into issues, logs or chat. The workflow runs the tests, builds the optimized APK, signs it separately and checks the signing certificate against the pinned beta 1 download before publishing a prerelease. It stops if main moves or the tag already exists.
+
+### Local signing
+
 On the original signing machine, use a clean, up-to-date main checkout, GitHub CLI, JDK 21 and Android SDK build tools. Set ANDROID_HOME. Keep RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD in the ignored android/local.properties file. The store path is absolute or relative to android/app.
 
 Run `bash tools/release-beta.sh` to test, build and verify the APK against the certificate of the published beta 1. Check the upgrade on a phone, then run `bash tools/release-beta.sh --publish` to rebuild, verify and publish the prerelease and checksum. Never commit the signing files.
