@@ -157,7 +157,8 @@ class ListenService : Service() {
             try {
                 play(what, output)
             } catch (e: Exception) {
-                Log.e(TAG, "listening failed", e)
+                // stopping also ends the decoding of a recording, half way through
+                if (playing == Thread.currentThread()) Log.e(TAG, "listening failed", e)
             }
             // ended by itself, not by a stop or by the next sound
             if (playing == Thread.currentThread()) stopSelf()
@@ -202,7 +203,8 @@ class ListenService : Service() {
             when (what) {
                 Listening.Room -> playRoom(track, output, chunk)
                 is Listening.Sound -> {
-                    val endless = what.sound.recording?.let { RecordingLoop(decodeRecording(this, it)) } ?: SoundGenerator(what.sound)
+                    val thread = Thread.currentThread()
+                    val endless = what.sound.recording?.let { RecordingLoop(decodeRecording(this, it) { playing == thread }) } ?: SoundGenerator(what.sound)
                     while (keepsPlaying(track, output)) {
                         val fade = sleepFade(sleepTimer.value?.let { it.endsAt - SystemClock.elapsedRealtime() })
                         if (fade == 0f) break

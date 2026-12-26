@@ -1,8 +1,12 @@
 package me.kavishdevar.librepods.services
 
+import me.kavishdevar.librepods.audio.GrowingRecording
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -60,12 +64,73 @@ class BackgroundSoundTest {
         assertEquals(0f, sleepFade(-5), 0f)
     }
 
+    private fun recording(pcm: ShortArray) = GrowingRecording(pcm.size).apply {
+        pcm.copyInto(this.pcm)
+        grow(pcm.size)
+        end()
+    }
+
+    private val ramp = ShortArray(LOOP_FADE * 4 * 2) { (it / 2 * 20_000L / (LOOP_FADE * 4)).toInt().toShort() }
+
+    private fun play(loop: RecordingLoop, chunks: Int): List<Short> = buildList {
+        val chunk = ShortArray(960)
+        repeat(chunks) {
+            loop.fill(chunk)
+            addAll(chunk.asList())
+        }
+    }
+
+    @Test
+    fun `it sounds the same while the rest is still being decoded`() {
+        val whole = play(RecordingLoop(recording(ramp)), 4000)
+        val growing = GrowingRecording(ramp.size + 48_000) // the room on top must not be heard
+        val decoder = thread {
+            for (at in ramp.indices step 9_000) {
+                val end = minOf(at + 9_000, ramp.size)
+                ramp.copyInto(growing.pcm, at, at, end)
+                growing.grow(end)
+                if (at % 90_000 == 0) Thread.sleep(1)
+            }
+            growing.end()
+        }
+        assertEquals(whole, play(RecordingLoop(growing), 4000))
+        decoder.join()
+    }
+
+    @Test
+    fun `it starts long before the end is there`() {
+        val growing = GrowingRecording(ramp.size)
+        val size = (LOOP_FADE * 2 + 480) * 2
+        ramp.copyInto(growing.pcm, 0, 0, size)
+        growing.grow(size)
+        assertEquals(ramp.asList().subList(LOOP_FADE * 2, LOOP_FADE * 2 + 960), play(RecordingLoop(growing), 1))
+    }
+
+    @Test
+    fun `it goes round when the end becomes known just as it is reached`() {
+        val whole = play(RecordingLoop(recording(ramp)), 4000)
+        val growing = GrowingRecording(ramp.size)
+        ramp.copyInto(growing.pcm)
+        growing.grow(ramp.size)
+        val loop = RecordingLoop(growing)
+        val first = play(loop, LOOP_FADE * 2 / 480) // up to the blend
+        growing.end()
+        assertEquals(whole, first + play(loop, 4000 - LOOP_FADE * 2 / 480))
+    }
+
+    @Test
+    fun `playing ends when decoding fails`() {
+        val growing = GrowingRecording(ramp.size)
+        thread { growing.end(IOException("broken")) }
+        assertThrows(IllegalStateException::class.java) { play(RecordingLoop(growing), 1) }
+    }
+
     @Test
     fun `a recording goes round without a gap or a jump`() {
         // a ramp: played end to start it would jump by its whole height
         val frames = LOOP_FADE * 4
         val pcm = ShortArray(frames * 2) { (it / 2 * 20_000L / frames).toInt().toShort() }
-        val loop = RecordingLoop(pcm)
+        val loop = RecordingLoop(recording(pcm))
         val out = ShortArray(frames * 4)
         val chunk = ShortArray(960)
         for (at in out.indices step chunk.size) {
