@@ -50,7 +50,19 @@ def launch():
     shell("am", "start", "-W", "-n", ACTIVITY)
 
 
-def setup(previous=False):
+def grant_bluetooth():
+    for perm in ("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE"):
+        shell("pm", "grant", PACKAGE, "android.permission." + perm)
+
+
+def restore_in_settings():
+    time.sleep(2)
+    assert "com.android.settings" in shell("dumpsys", "activity", "top").split("ACTIVITY ")[-1]
+    grant_bluetooth()
+    shell("input", "keyevent", "BACK")
+
+
+def setup(previous=False, deny_twice=False):
     launch()
     find("forward", tap=True)
     find("I agree", tap=True, scroll=True)
@@ -63,8 +75,15 @@ def setup(previous=False):
         find("Permissions")
         shell("input", "keyevent", "BACK")
         find("Continue to permissions", tap=True, scroll=True)
-        find("Allow Bluetooth", tap=True, scroll=True)
-        find("Allow", "ALLOW", tap=True)
+        if deny_twice:
+            for _ in range(2):
+                find("Allow Bluetooth", tap=True, scroll=True)
+                find("Don’t allow", "Don't allow", "Deny", "DON’T ALLOW", tap=True)
+            find("Settings", tap=True)
+            restore_in_settings()
+        else:
+            find("Allow Bluetooth", tap=True, scroll=True)
+            find("Allow", "ALLOW", tap=True)
         find("Bluetooth allowed", scroll=True)
     find("forward", tap=True, scroll=True)
     find("settings", "Settings")
@@ -77,7 +96,9 @@ def feedback():
     find("Share compatibility results")
     find("Close", tap=True)
     permissions = shell("dumpsys", "package", PACKAGE)
-    for name in ("READ_PHONE_STATE", "ANSWER_PHONE_CALLS", "RECORD_AUDIO", "ACCESS_FINE_LOCATION"):
+    assert "android.permission.INTERNET" not in permissions
+    for name in ("READ_PHONE_STATE", "ANSWER_PHONE_CALLS", "RECORD_AUDIO", "ACCESS_FINE_LOCATION",
+                 "POST_NOTIFICATIONS", "ACCESS_COARSE_LOCATION", "health.WRITE_HEART_RATE"):
         assert f"android.permission.{name}: granted=true" not in permissions, name
 
 
@@ -86,17 +107,28 @@ def main():
     api = int(shell("getprop", "ro.build.version.sdk"))
     assert PACKAGE not in shell("pm", "list", "packages", PACKAGE)
     print(adb("install", "test-apks/current.apk"))
-    setup()
+    setup(deny_twice=api in (33, 36, 37))
     feedback()
     shell("am", "force-stop", PACKAGE)
     launch()
     find("settings", "Settings")
     print("Fresh setup and restart passed", api, flush=True)
+    shell("svc", "bluetooth", "disable")
+    find("Bluetooth is off")
+    shell("svc", "bluetooth", "enable")
+    find("No AirPods paired")
+    for perm in ("BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT"):
+        shell("pm", "revoke", PACKAGE, "android.permission." + perm)
+    time.sleep(2)
+    launch()
+    find("Bluetooth permission needed", tap=True)
+    restore_in_settings()
+    find("No AirPods paired")
+    print("Permission restoration and Bluetooth restart passed", api, flush=True)
     if api == 36:
         print(adb("uninstall", PACKAGE))
         print(adb("install", "test-apks/previous.apk"))
-        for perm in ("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE"):
-            shell("pm", "grant", PACKAGE, "android.permission." + perm)
+        grant_bluetooth()
         setup(previous=True)
         shell("am", "force-stop", PACKAGE)
         print(adb("install", "-r", "test-apks/current.apk"))

@@ -360,6 +360,13 @@ class LibrePodsService: Service() {
     override fun onCreate() {
         super.onCreate()
 
+        // Android can restart this sticky service after Nearby devices is revoked.
+        // Wait for MainActivity to start a fresh service once the user restores access.
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return
+        }
+
         // the system allows only seconds for this after startForegroundService
         startForegroundNotification()
 
@@ -385,6 +392,10 @@ class LibrePodsService: Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (instance.value !== this) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         registerTelephonyCallback()
         if (devices.value.isEmpty()) loadDevices()
 
@@ -423,6 +434,11 @@ class LibrePodsService: Service() {
     }
 
     override fun onDestroy() {
+        if (instance.value !== this) {
+            serviceCoroutineScope.cancel("Service stopped before initialization")
+            super.onDestroy()
+            return
+        }
         instance.value = null
         saveHeartRate(heartRateBatch.take(), 1.seconds)
         unregisterBluetoothReceivers()

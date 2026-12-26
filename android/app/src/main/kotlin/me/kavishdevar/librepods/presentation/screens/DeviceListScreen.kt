@@ -1,7 +1,8 @@
 package me.kavishdevar.librepods.presentation.screens
 
 import androidx.core.net.toUri
-import android.content.pm.PackageManager
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
 import android.Manifest
 import android.content.Intent
 import android.provider.Settings
@@ -171,7 +172,9 @@ fun DeviceListScreen(
             val service by LibrePodsService.instance.collectAsState()
             val bluetoothOn = service?.bluetoothOn?.collectAsState()?.value
             val context = LocalContext.current
-            if (service == null && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            // A sticky service can outlive the grant. Recheck when the user returns from Settings.
+            val bluetooth = rememberPermissionState(Manifest.permission.BLUETOOTH_CONNECT)
+            if (!bluetooth.status.isGranted) {
                 StyledListItem(
                     contentText = stringResource(R.string.bluetooth_permission_missing),
                     supportingText = stringResource(R.string.bluetooth_permission_missing_description),
@@ -182,7 +185,9 @@ fun DeviceListScreen(
                     },
                     orientation = StyledListItemOrientation.Vertical
                 )
-            } else if (devices.isEmpty() && bluetoothOn != null) {
+                return@Column
+            }
+            if (devices.isEmpty() && bluetoothOn != null) {
                 StyledListItem(
                     contentText = stringResource(if (bluetoothOn) R.string.no_devices else R.string.bluetooth_off),
                     supportingText = stringResource(if (bluetoothOn) R.string.no_devices_description else R.string.bluetooth_off_description),
