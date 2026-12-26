@@ -6,16 +6,14 @@ import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import android.text.format.DateUtils
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,13 +46,16 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.audio.VoiceIsolationSettings
-import me.kavishdevar.librepods.audio.WavWriter
 import me.kavishdevar.librepods.core.data.recording.Recording
 import me.kavishdevar.librepods.presentation.components.primitives.StyledButton
-import me.kavishdevar.librepods.presentation.components.primitives.StyledList
+import me.kavishdevar.librepods.presentation.components.primitives.StyledListTitle
+import me.kavishdevar.librepods.presentation.components.primitives.styledListItems
 import me.kavishdevar.librepods.presentation.components.primitives.styledListItem
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItemOrientation
 import me.kavishdevar.librepods.presentation.components.primitives.StyledScaffold
@@ -70,15 +72,20 @@ fun RecordingScreenRoute(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    var recordings by remember(uiState.state.recordingState.isRecording) { mutableStateOf(viewModel.recordings()) }
+    // null until they are read
+    var recordings by remember { mutableStateOf<List<Recording>?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(uiState.state.recordingState.isRecording) { recordings = viewModel.recordings() }
 
     RecordingScreen(
         uiState = uiState,
         navigateBack = navigateBack,
         recordings = recordings,
         delete = {
-            it.file.delete()
-            recordings = viewModel.recordings()
+            scope.launch {
+                withContext(Dispatchers.IO) { it.file.delete() }
+                recordings = viewModel.recordings()
+            }
         },
         startRecording = viewModel::startRecording,
         stopRecording = viewModel::stopRecording,
@@ -89,7 +96,7 @@ fun RecordingScreenRoute(
 fun RecordingScreen(
     uiState: AppleUiState,
     navigateBack: (() -> Unit)?,
-    recordings: List<Recording>,
+    recordings: List<Recording>?,
     delete: (Recording) -> Unit,
     startRecording: () -> Unit,
     stopRecording: () -> Unit,
@@ -97,19 +104,12 @@ fun RecordingScreen(
     val state = uiState.state
 
     val locale = LocalLocale.current.platformLocale
-    val datePattern = DateFormat.getBestDateTimePattern(
-        locale,
-        "yMMMd"
-    )
-
-    val timePattern = DateFormat.getBestDateTimePattern(
-        locale,
-        "jms"
-    )
-
-    val formatter = DateTimeFormatter.ofPattern(
-        "$datePattern - $timePattern"
-    )
+    // a new one each time would also build the visible rows again
+    val formatter = remember(locale) {
+        val datePattern = DateFormat.getBestDateTimePattern(locale, "yMMMd")
+        val timePattern = DateFormat.getBestDateTimePattern(locale, "jms")
+        DateTimeFormatter.ofPattern("$datePattern - $timePattern")
+    }
 
     val context = LocalContext.current
     val backdrop = rememberLayerBackdrop()
@@ -230,60 +230,58 @@ fun RecordingScreen(
 //                        )
                     }
                 } else {
-                    val scrollState = rememberScrollState()
-                    Box(
-                        modifier = Modifier.verticalScroll(scrollState)
-                    ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        if (recordings == null) return@LazyColumn
                         if (recordings.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.no_recordings),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        } else {
-                            StyledList(title = stringResource(R.string.recordings)) {
-                                recordings.forEach {
-                                    val text = formatter.format(
-                                        Instant.ofEpochMilli(it.createdAt.toEpochMilliseconds())
-                                            .atZone(ZoneId.systemDefault())
-                                    )
-                                    styledListItem(
-                                        contentText = text,
-                                        supportingText = DateUtils.formatElapsedTime(WavWriter.seconds(it.file)),
-                                        orientation = StyledListItemOrientation.Vertical,
-                                        trailingContent = {
-                                            IconButton(
-                                                onClick = {
-                                                    toDelete = it
-                                                    showDeleteDialog.value = true
-                                                }
-                                            ) {
-                                                Icon(
-                                                    imageVector = LocalIcons.current.Close,
-                                                    contentDescription = stringResource(R.string.delete_recording)
-                                                )
-                                            }
-                                        },
+                            item {
+                                Text(
+                                    text = stringResource(R.string.no_recordings),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
+                            return@LazyColumn
+                        }
+                        item { StyledListTitle(stringResource(R.string.recordings)) }
+                        styledListItems(recordings, key = { it.file.name }) {
+                            styledListItem(
+                                contentText = formatter.format(
+                                    Instant.ofEpochMilli(it.createdAt.toEpochMilliseconds())
+                                        .atZone(ZoneId.systemDefault())
+                                ),
+                                supportingText = DateUtils.formatElapsedTime(it.seconds),
+                                orientation = StyledListItemOrientation.Vertical,
+                                trailingContent = {
+                                    IconButton(
                                         onClick = {
-                                            val uri = FileProvider.getUriForFile(
-                                                context,
-                                                "${BuildConfig.APPLICATION_ID}.provider",
-                                                it.file
-                                            )
-
-                                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, "audio/wav")
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-
-                                            context.startActivity(
-                                                Intent.createChooser(intent, null)
-                                            )
+                                            toDelete = it
+                                            showDeleteDialog.value = true
                                         }
+                                    ) {
+                                        Icon(
+                                            imageVector = LocalIcons.current.Close,
+                                            contentDescription = stringResource(R.string.delete_recording)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${BuildConfig.APPLICATION_ID}.provider",
+                                        it.file
+                                    )
+
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "audio/wav")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+
+                                    context.startActivity(
+                                        Intent.createChooser(intent, null)
                                     )
                                 }
-                            }
+                            )
                         }
                     }
                 }
