@@ -230,6 +230,9 @@ fun AppSettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            FeedbackSection()
+            Spacer(modifier = Modifier.height(16.dp))
+
             DeviceInfoCard()
 
             Spacer(modifier = Modifier.height(16.dp))

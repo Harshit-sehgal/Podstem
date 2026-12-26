@@ -1,0 +1,21 @@
+<resources>
+    <string name="compatibility_title">Compatibility</string>
+    <string name="compat_advanced">Advanced controls are enabled for this setup. Try noise control and head gestures on models that support them. Some phones may behave differently.</string>
+    <string name="compat_basic">Start in basic mode. This phone may block the Bluetooth connection needed for noise controls and head gestures. You can still use Podstem.</string>
+    <string name="compat_models">Try battery levels, ear detection and finding your AirPods. Heart rate requires AirPods Pro 3 and advanced controls. Your results help other users. Find Help &amp; feedback in Settings.</string>
+    <string name="compat_continue">Continue to permissions</string>
+    <string name="compat_permissions">Allow Bluetooth to get started. Choose optional permissions individually.</string>
+    <string name="bt_allow">Allow Bluetooth</string>
+    <string name="bt_allowed">Bluetooth allowed</string>
+    <string name="feedback_title">Help &amp; feedback</string>
+    <string name="feedback_summary">Check compatibility, share results or report a problem</string>
+    <string name="feedback_info">Review this snapshot before copying. GitHub reports are public. Paste only what you want to share. Links open in your browser without these details.</string>
+    <string name="feedback_copy">Copy diagnostics</string>
+    <string name="feedback_results">Share compatibility results</string>
+    <string name="feedback_devices">View device reports</string>
+    <string name="feedback_bug">Report a problem</string>
+    <string name="feedback_idea">Suggest a feature</string>
+    <string name="feedback_issues">Known issues</string>
+    <string name="feedback_done">Close</string>
+    <string name="feedback_browser">No browser available. Visit github.com/Harshit-sehgal/Podstem</string>
+</resources>

@@ -23,20 +23,18 @@ import android.os.Build
 import androidx.core.content.edit
 
 fun isSupported(sharedPreferences: SharedPreferences): Boolean {
-    if (Build.VERSION.SDK_INT >= 37) return true
+    return sharedPreferences.getBoolean("bypass_device_check.v2", false) ||
+        supportsAdvancedControls(Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.ID)
+}
 
-    val isBypassFlagActive = sharedPreferences.getBoolean("bypass_device_check.v2", false)
-    if (isBypassFlagActive) return true
-
-    val isPixel = Build.MANUFACTURER.lowercase() == "google"
-    val isOppoFamily = Build.MANUFACTURER.lowercase() in listOf("oneplus", "oppo", "realme")
-
-    if (isPixel && Build.VERSION.SDK_INT == 36) {
-        return Build.ID.startsWith("CP1A")
-    } else if (isOppoFamily) {
-        return Build.VERSION.SDK_INT >= 36
+internal fun supportsAdvancedControls(sdk: Int, manufacturer: String, buildId: String): Boolean {
+    if (sdk >= 37) return true
+    if (sdk != 36) return false
+    return when (manufacturer.lowercase()) {
+        "google" -> buildId.startsWith("CP1A")
+        "oneplus", "oppo", "realme" -> true
+        else -> false
     }
-    return false
 }
 
 fun bypassDeviceCheck(sharedPreferences: SharedPreferences) {

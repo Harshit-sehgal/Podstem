@@ -24,7 +24,8 @@ import me.kavishdevar.librepods.presentation.components.primitives.StyledListIte
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItemOrientation
 
 @Composable
-fun NotSupportedPage(
+fun CompatibilityPage(
+    advanced: Boolean,
     bypassCompatibilityCheck: () -> Unit,
     onForward: () -> Unit
 ) {
@@ -45,22 +46,22 @@ fun NotSupportedPage(
         ) {
             Spacer(modifier = Modifier)
             Text(
-                text = stringResource(R.string.not_compatible_update),
+                text = stringResource(if (advanced) R.string.compat_advanced else R.string.compat_basic),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = stringResource(R.string.not_compatible_description),
+                text = stringResource(R.string.compat_models),
                 style = MaterialTheme.typography.bodyMedium,
             )
             StyledListItem(
-                contentText = stringResource(R.string.basic_mode_title),
-                supportingText = stringResource(R.string.basic_mode_description),
+                contentText = stringResource(R.string.compat_continue),
+                supportingText = stringResource(R.string.compat_permissions),
                 orientation = StyledListItemOrientation.Vertical,
                 onClick = onForward
             )
             DeviceInfoCard()
             AppInfoCard()
-            if (!BuildConfig.PLAY_BUILD) {
+            if (!advanced && !BuildConfig.PLAY_BUILD) {
                 StyledListItem(
                     contentText = stringResource(R.string.bypass_compatibility_check),
                     onClick = bypassCompatibilityCheck
