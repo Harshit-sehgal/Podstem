@@ -373,15 +373,11 @@ class BLEManager(
                         val device = (getDevices()[publicMac] as? AppleDevice) ?: continue
                         val previousState = device.state.value
 
-                        val merged = previousState.battery.updatedWith(batteries)
-
                         device.updateState { state ->
-                            state.copy(
-                                battery = merged
-                            )
+                            state.copy(battery = state.battery.updatedWith(batteries))
                         }
 
-                        if (!previousState.battery.hasSameState(merged)) {
+                        if (!previousState.battery.hasSameState(device.state.value.battery)) {
                             Log.d(
                                 TAG,
                                 "battery changed for ${device.macAddress.toRedactedString()} from case: ${device.state.value.battery.format()}"

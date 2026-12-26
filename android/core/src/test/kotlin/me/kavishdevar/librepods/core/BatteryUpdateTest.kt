@@ -7,6 +7,7 @@ import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.updatedWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 class BatteryUpdateTest {
     private fun battery(
@@ -17,12 +18,18 @@ class BatteryUpdateTest {
         timestamp: Long = 1_000_000,
     ) = Battery(component, level, status, source, timestamp)
 
+    @Test
+    fun `the last report wins for repeated components`() {
+        val last = battery(timestamp = 1_000_250)
+        assertEquals(setOf(last), setOf(battery()).updatedWith(listOf(battery(level = 79), last)))
+    }
+
     private val before = setOf(battery(), battery(BatteryComponent.CASE, 50))
 
     @Test
     fun `the same levels again are no change`() {
         val again = before.map { it.copy(timestamp = it.timestamp + 500) }
-        assertEquals(before, before.updatedWith(again))
+        assertSame(before, before.updatedWith(again))
     }
 
     @Test
@@ -52,6 +59,6 @@ class BatteryUpdateTest {
     fun `components missing from the update stay and new ones are added`() {
         val right = battery(BatteryComponent.RIGHT, 70)
         assertEquals(before + right, before.updatedWith(listOf(right)))
-        assertEquals(before, before.updatedWith(emptyList()))
+        assertSame(before, before.updatedWith(emptyList()))
     }
 }

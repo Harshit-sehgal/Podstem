@@ -870,40 +870,55 @@ class LibrePodsService: Service() {
     private fun CoroutineScope.observeTipiAutoConnect(device: AppleDevice) {
         launch {
             val retries = MutableStateFlow(0)
-            combine(device.state, device.connectionState, retries) { state, connection, _ -> state to connection }.collect { (state, connection) ->
-                val mac = device.macAddress
-                if (state.componentState.none { it.status == ComponentStatus.IN_EAR }) {
-                    tipiAttemptedWhileWorn.remove(mac)
-                    return@collect
-                }
-                if (state.sourceCount != 1) return@collect
-                if (connection != ConnectionState.AVAILABLE) return@collect
-                if (mac in tipiAttemptedWhileWorn) return@collect
-                val now = System.currentTimeMillis()
-                val wait = (lastTipiAttempt[mac] ?: 0L) + TIPI_COOLDOWN_MS - now
-                if (wait > 0) {
-                    // nothing else may change until then, so look again by ourselves
-                    launch {
-                        delay(wait.coerceAtMost(TIPI_COOLDOWN_MS))
-                        retries.update { it + 1 }
+            var retryTimer: Job? = null
+            var lastRetry = 0
+            val earAndSourceState = device.state.map { state ->
+                state.componentState.any { it.status == ComponentStatus.IN_EAR } to state.sourceCount
+            }.distinctUntilChanged()
+            val mac = device.macAddress
+            combine(earAndSourceState, device.connectionState, retries, ::Triple)
+                .collect { (eligibility, connection, retry) ->
+                    if (retry != lastRetry) {
+                        retryTimer?.cancel()
+                        retryTimer = null
+                        lastRetry = retry
                     }
-                    return@collect
-                }
-                if (!tipiAttemptedWhileWorn.add(mac)) return@collect
-                if (!XposedRemotePrefProvider.create().getBoolean("vendor_id_hook", false)) return@collect
+                    val (inEar, sourceCount) = eligibility
+                    if (!inEar) tipiAttemptedWhileWorn.remove(mac)
+                    if (!inEar || sourceCount != 1 || connection != ConnectionState.AVAILABLE) {
+                        retryTimer?.cancel()
+                        retryTimer = null
+                        return@collect
+                    }
+                    if (mac in tipiAttemptedWhileWorn) return@collect
+                    val now = SystemClock.elapsedRealtime()
+                    val wait = lastTipiAttempt[mac]?.let { it + TIPI_COOLDOWN_MS - now } ?: 0L
+                    if (wait > 0) {
+                        if (retryTimer == null) {
+                            retryTimer = launch {
+                                delay(wait)
+                                retries.update { it + 1 }
+                            }
+                        }
+                        return@collect
+                    }
+                    retryTimer?.cancel()
+                    retryTimer = null
+                    if (!XposedRemotePrefProvider.create().getBoolean("vendor_id_hook", false)) return@collect
+                    if (!tipiAttemptedWhileWorn.add(mac)) return@collect
 
-                lastTipiAttempt[mac] = now
-                Log.i(TAG, "device ${mac.toRedactedString()} is in ear with one other host (${state.state}), joining as second host")
-                launch {
-                    if (device.connect()) {
-                        device.connectAudio()
-                    } else {
-                        // the AirPods may still have been waking up; allow a retry after the cooldown
-                        tipiAttemptedWhileWorn.remove(mac)
-                        retries.update { it + 1 }
+                    lastTipiAttempt[mac] = now
+                    Log.i(TAG, "device ${mac.toRedactedString()} is in ear with one other host, joining as second host")
+                    launch {
+                        if (device.connect()) {
+                            device.connectAudio()
+                        } else {
+                            // The AirPods may still have been waking up. Retry after the cooldown.
+                            tipiAttemptedWhileWorn.remove(mac)
+                            retries.update { it + 1 }
+                        }
                     }
                 }
-            }
         }
     }
 
