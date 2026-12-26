@@ -56,6 +56,14 @@ class AppleDevice(
     private val _state = MutableStateFlow(AppleState())
     override val state = _state.asStateFlow()
 
+    private val _microphoneState = MutableStateFlow(MicrophoneState())
+
+    /**
+     * Not a part of [state]: while the microphone is on it changes with every frame, more than a
+     * hundred times a second, and everything that shows or watches [state] would run each time.
+     */
+    val microphoneState = _microphoneState.asStateFlow()
+
     private val _settings = MutableStateFlow(AppleSettings())
     override val settings = _settings.asStateFlow()
 
@@ -86,11 +94,7 @@ class AppleDevice(
     fun updateMicrophoneState(
         transform: (MicrophoneState) -> MicrophoneState
     ) {
-        _state.update {
-            it.copy(
-                microphoneState = transform(it.microphoneState)
-            )
-        }
+        _microphoneState.update(transform)
     }
 
     // should use applestate.state which gives the actual state from proximity instead of creating our own ConnectionSTate.AVAILABLE... well
@@ -173,10 +177,10 @@ class AppleDevice(
                 hrmState = BuddyState.INACTIVE,
                 currentHeartRate = null,
                 conversationAwarenessState = 0,
-                recordingState = RecordingState(),
-                microphoneState = MicrophoneState()
+                recordingState = RecordingState()
             )
         }
+        _microphoneState.value = MicrophoneState()
         _connectionState.update { ConnectionState.DISCONNECTED }
     }
 
@@ -288,10 +292,10 @@ class AppleDevice(
                 recordingState = RecordingState(
                     isRecording = false,
                     recording = null
-                ),
-                microphoneState = MicrophoneState(),
+                )
             )
         }
+        _microphoneState.value = MicrophoneState()
     }
 
     fun toggleListeningMode(modeBit: Int) {
