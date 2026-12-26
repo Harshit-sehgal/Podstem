@@ -34,6 +34,7 @@ import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.core.devices.format
 import me.kavishdevar.librepods.core.devices.hasSameState
+import me.kavishdevar.librepods.core.devices.updatedWith
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -257,7 +258,7 @@ class BLEManager(
             }
 
             // addresses are random and short-lived, so forget old ones
-            if (rejectedRandomMac.size >= 512) rejectedRandomMac.clear()
+            if (rejectedRandomMac.size >= 4096) rejectedRandomMac.clear()
             rejectedRandomMac.add(macAddress)
         }
 
@@ -291,9 +292,9 @@ class BLEManager(
 
         device.updateState { state ->
             // the protocol reports exact levels itself; don't let a coarse one overwrite them
-            val updates = if (connected && device.macAddress !in encKeyMap) emptyMap() else advert.batteries.associateBy { it.component }
+            val updates = if (connected && device.macAddress !in encKeyMap) emptySet() else advert.batteries
             state.copy(
-                battery = (state.battery.filterNot { it.component in updates } + updates.values).toSet(),
+                battery = state.battery.updatedWith(updates),
                 // the protocol announces role changes itself, and while a bud is in the case the sender is that bud
                 primaryComponent = if (connected || advert.anyInCase) state.primaryComponent else if (advert.primaryLeft) DeviceComponent.LEFT else DeviceComponent.RIGHT,
                 state = advert.state,
@@ -372,8 +373,7 @@ class BLEManager(
                         val device = (getDevices()[publicMac] as? AppleDevice) ?: continue
                         val previousState = device.state.value
 
-                        val updates = batteries.associateBy { it.component }
-                        val merged = (previousState.battery.filterNot { it.component in updates } + updates.values).toSet()
+                        val merged = previousState.battery.updatedWith(batteries)
 
                         device.updateState { state ->
                             state.copy(

@@ -81,6 +81,23 @@ fun Set<Battery>.hasSameState(other: Set<Battery>): Boolean {
     }
 }
 
+private const val TIMESTAMP_REFRESH_MS = 60_000
+
+/**
+ * These with [updates] on top. An advert repeats the same levels several times a second; a battery
+ * that only got a newer timestamp stays as it was for a minute, so that nobody is woken for it.
+ */
+fun Set<Battery>.updatedWith(updates: Collection<Battery>): Set<Battery> {
+    val merged = associateBy { it.component }.toMutableMap()
+    updates.forEach { new ->
+        val old = merged[new.component]
+        val unchanged = old != null && old.level == new.level && old.status == new.status &&
+            old.source == new.source && new.timestamp - old.timestamp in 0 until TIMESTAMP_REFRESH_MS
+        if (!unchanged) merged[new.component] = new
+    }
+    return merged.values.toSet()
+}
+
 fun Set<Battery>.format(): String {
     return this.joinToString(separator = "\n") { it.toString() }
 }

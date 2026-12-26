@@ -121,11 +121,13 @@ fun ah(k: ByteArray, r: ByteArray): ByteArray {
     return encrypted.copyOfRange(0, 3)
 }
 
+private val MAC_ADDRESS = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+
 @JvmInline
 @Serializable
 value class MacAddress(val value: String) {
     init {
-        require(value.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))) {
+        require(MAC_ADDRESS.matches(value)) {
             "Invalid MAC address format: $value"
         }
     }
