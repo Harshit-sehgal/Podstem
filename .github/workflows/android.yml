@@ -96,7 +96,7 @@ jobs:
           "$signer" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out "$apk" android/app/build/outputs/apk/foss/release/app-foss-release.apk
           certificate() {
-            "$signer" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+            "$signer" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u
           }
           previous=$(certificate "$RUNNER_TEMP/base.apk")
           current=$(certificate "$apk")
