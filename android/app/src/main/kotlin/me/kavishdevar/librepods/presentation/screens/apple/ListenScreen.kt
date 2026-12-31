@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -101,17 +102,20 @@ fun ListenRoute(viewModel: AppleViewModel, navigateBack: (() -> Unit)?) {
                 onCheckedChange = { VoiceIsolationSettings.setLiveListen(context, it) }
             )
 
-            StyledList(
-                title = stringResource(R.string.background_sounds),
-                description = stringResource(R.string.background_sounds_description)
-            ) {
-                BackgroundSound.entries.forEach { sound ->
-                    val selected = active == Listening.Sound(sound)
-                    styledListItem(
-                        contentText = context.getString(sound.label),
-                        selected = selected,
-                        onClick = { if (selected) ListenService.stop(context) else start(Listening.Sound(sound)) }
-                    )
+            // A separate tap sound plays before the selected audio is ready.
+            SoundEffectOnInteraction(enabled = false) {
+                StyledList(
+                    title = stringResource(R.string.background_sounds),
+                    description = stringResource(R.string.background_sounds_description)
+                ) {
+                    BackgroundSound.entries.forEach { sound ->
+                        val selected = active == Listening.Sound(sound)
+                        styledListItem(
+                            contentText = context.getString(sound.label),
+                            selected = selected,
+                            onClick = { if (selected) ListenService.stop(context) else start(Listening.Sound(sound)) }
+                        )
+                    }
                 }
             }
             if (active is Listening.Sound) {

@@ -20,6 +20,7 @@ package me.kavishdevar.librepods.presentation.overlays
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -307,6 +308,8 @@ class IslandWindow(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSPARENT
         ).apply {
+            // Resizing a centered window changes its left edge. Only Compose should animate it.
+            if (Build.VERSION.SDK_INT >= 34) setCanPlayMoveAnimation(false)
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = appSettings.islandSettings.offsetX.roundToInt()
             // Accessibility overlays draw above the status bar; app overlays draw below it, so keep them clear of it.
