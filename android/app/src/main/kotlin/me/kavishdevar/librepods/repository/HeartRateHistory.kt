@@ -1,6 +1,8 @@
 package me.kavishdevar.librepods.repository
 
+import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.database.heartrate.HeartRateBar
+import me.kavishdevar.librepods.database.heartrate.HeartRateMinuteEntity
 import java.time.Instant
 import java.time.ZoneId
 
@@ -9,6 +11,13 @@ private const val DAY_LENGTH = 24 * 60 * MINUTE
 
 /** Samples before this are on no chart, whatever the time zone. */
 fun oldestKept(now: Long): Long = now - (HeartRateRange.MONTH.bars + 1) * DAY_LENGTH
+
+fun minutesOf(samples: List<HeartRateSample>): List<HeartRateMinuteEntity> = samples
+    .filter { it.bpm > 0 }
+    .groupBy { it.timestamp.toEpochMilliseconds() / MINUTE * MINUTE }
+    .map { (minute, inIt) ->
+        HeartRateMinuteEntity(minute, inIt.minOf { it.bpm }, inIt.maxOf { it.bpm }, inIt.size.toLong(), inIt.sumOf { it.bpm.toLong() })
+    }
 
 enum class HeartRateRange(val bars: Int, val width: Long) {
     HOUR(60, MINUTE),
