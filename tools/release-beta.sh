@@ -31,7 +31,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 bash tools/beta-reference.sh "$tmp/reference.apk"
 certificate() {
-    "$signer" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+    "$signer" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u
 }
 reference=$(certificate "$tmp/reference.apk")
 [[ -n "$reference" ]] || { echo "No reference certificate." >&2; exit 1; }
